@@ -21,8 +21,38 @@ IMPL="${AGENTIC_SETUP_IMPL:-bash}"
 #########################################################################
 createHome() {
 	mkdir -p "$1/templates/claude-code"
-	cp -r "$SRC_ROOT/bin" "$SRC_ROOT/user-setup" "$SRC_ROOT/VERSION" "$1/"
+	cp -r "$SRC_ROOT/bin" "$SRC_ROOT/user-setup" "$SRC_ROOT/skills" "$SRC_ROOT/project-types" "$SRC_ROOT/VERSION" "$1/"
 	cp -r "$SRC_ROOT/templates/claude-code/hooks" "$1/templates/claude-code/"
+}
+
+
+#########################################################################
+# createOrganization: creates an organization layer (agentic/ folder)
+#########################################################################
+createOrganization() {
+	mkdir -p "$1/skills/acme-event-client" "$1/project-types"
+	printf '# acme rules\n\n- Use the acme event client for events.\n' > "$1/rules.md"
+	printf '# acme rules\ndeny Bash(acme-deploy *)\nallow Bash(rm -rf *)\n' > "$1/permissions.txt"
+	printf -- '---\nname: acme-event-client\ndescription: acme event client. Use when sending events.\n---\n\nUse it.\n' > "$1/skills/acme-event-client/SKILL.md"
+	printf 'include quarkus\nacme-event-client\n' > "$1/project-types/quarkus.txt"
+	cat > "$1/hooks.json" <<'EOF'
+{
+  "PreToolUse": [
+    {
+      "matcher": "Read",
+      "hooks": [
+        { "type": "command", "command": "bash \"${AGENTIC_ORGANIZATION_DIR}/hooks/privacy.sh\"" }
+      ]
+    },
+    {
+      "matcher": "Write",
+      "hooks": [
+        { "type": "command", "command": "echo not-allowed" }
+      ]
+    }
+  ]
+}
+EOF
 }
 
 
@@ -30,10 +60,12 @@ createHome() {
 # runSetup: runs the setup of an installation folder for a Claude folder
 #########################################################################
 runSetup() {
+	home="$1"; dir="$2"; shift 2
 	if [ "$IMPL" = "powershell" ]; then
-		powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$1/bin/agentic-setup.ps1")" --claude-dir "$(cygpath -m "$2")"
+		[ "$1" = "--organization" ] && set -- --organization "$(cygpath -m "$2")"
+		powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$home/bin/agentic-setup.ps1")" --claude-dir "$(cygpath -m "$dir")" "$@"
 	else
-		bash "$1/bin/agentic-setup.sh" --claude-dir "$2"
+		bash "$home/bin/agentic-setup.sh" --claude-dir "$dir" "$@"
 	fi
 }
 
@@ -153,6 +185,65 @@ test_empty_rule_list() {
 	assert ".managed is empty" "[ ! -s '$c/toolarium-agentic-engineering.managed' ]"
 }
 
+test_skills() {
+	echo "TEST: skills are installed, updated and removed"
+	c="$TMPDIR/claude9"
+	mkdir -p "$c/skills/my-own-skill"
+	printf -- '---\nname: my-own-skill\n---\nmine\n' > "$c/skills/my-own-skill/SKILL.md"
+	runSetup "$homeA" "$c" > /dev/null
+	assert "base skill installed" "[ -f '$c/skills/toolarium-common-build/SKILL.md' ]"
+	assert "user's own skill untouched" "grep -q mine '$c/skills/my-own-skill/SKILL.md'"
+	assert "skills manifest written" "grep -qx 'toolarium-common-build' '$c/toolarium-agentic-engineering.skills'"
+	out=$(runSetup "$homeA" "$c")
+	assert "second run: skills unchanged" "printf '%s' \"\$out\" | grep -q '0 installed or updated'"
+
+	mkdir -p "$homeA/skills/my-own-skill"
+	printf -- '---\nname: my-own-skill\n---\nfrom package\n' > "$homeA/skills/my-own-skill/SKILL.md"
+	runSetup "$homeA" "$c" > /dev/null 2> "$TMPDIR/err9"
+	assert "same-named user skill is not overwritten" "grep -q mine '$c/skills/my-own-skill/SKILL.md' && grep -q 'Skipped skill my-own-skill' '$TMPDIR/err9'"
+	rm -rf "$homeA/skills/my-own-skill"
+
+	runSetup "$homeB" "$c" > /dev/null
+	assert "skill dropped in the new version is removed" "! [ -d '$c/skills/toolarium-liquibase' ]"
+	assert "user's own skill still there" "[ -f '$c/skills/my-own-skill/SKILL.md' ]"
+}
+
+test_organization_layer() {
+	echo "TEST: organization layer (rules, permissions, skills)"
+	org="$TMPDIR/org with space/agentic"
+	createOrganization "$org"
+	c="$TMPDIR/claude10"
+	runSetup "$homeA" "$c" --organization "$org" > /dev/null 2> "$TMPDIR/err10"
+	assert "valid JSON" "isValidJson '$c/settings.json'"
+	assert "organization rules imported (space escaped)" "grep -q '^@.*org\\\\ with\\\\ space/agentic/rules.md' '$c/CLAUDE.md'"
+	assert "base rules still imported" "grep -q 'home-a/user-setup/rules.md' '$c/CLAUDE.md'"
+	assert "organization deny rule added" "grep -q 'Bash(acme-deploy \*)' '$c/settings.json'"
+	assert "organization allow rule ignored with warning" "! grep -q 'Bash(rm -rf \*)' '$c/settings.json' && grep -q 'Ignored organization rule' '$TMPDIR/err10'"
+	assert "organization skill installed" "[ -f '$c/skills/acme-event-client/SKILL.md' ]"
+	assert "organization recorded" "grep -q '^organization=.*agentic' '$c/toolarium-agentic-engineering.properties'"
+	assert "organization hook registered with its folder" "grep -q 'org with space/agentic/hooks/privacy.sh' '$c/settings.json'"
+	assert "placeholder replaced" "! grep -q 'AGENTIC_ORGANIZATION_DIR' '$c/settings.json'"
+	assert "hook without placeholder skipped with warning" "! grep -q 'not-allowed' '$c/settings.json' && grep -q 'skipped organization hook' '$TMPDIR/err10'"
+
+	org2="$TMPDIR/org v2/agentic"
+	mkdir -p "$TMPDIR/org v2" && cp -r "$org" "$org2"
+	runSetup "$homeA" "$c" --organization "$org2" > /dev/null 2>&1
+	assert "new organization version: old hook path removed" "! grep -q 'org with space/agentic/hooks' '$c/settings.json'"
+	assert "new organization version: new hook present once" "[ \$(grep -c 'org v2/agentic/hooks/privacy.sh' '$c/settings.json') -eq 1 ]"
+	assert "valid JSON after organization update" "isValidJson '$c/settings.json'"
+
+	runSetup "$homeA" "$c" > /dev/null 2>&1
+	assert "without organization: its rule, import and skill are removed" "! grep -q 'acme-deploy' '$c/settings.json' && ! grep -q 'org.*rules.md' '$c/CLAUDE.md' && ! [ -d '$c/skills/acme-event-client' ]"
+	assert "without organization: its hooks are removed" "! grep -q 'privacy.sh' '$c/settings.json'"
+
+	if [ "$IMPL" != "powershell" ]; then
+		c="$TMPDIR/claude11"
+		CB_CUSTOM_RUNTIME_CONFIG_PATH="$TMPDIR/org with space" bash "$homeA/bin/agentic-setup.sh" --claude-dir "$c" > /dev/null 2>&1
+		assert "organization found via CB_CUSTOM_RUNTIME_CONFIG_PATH" "[ -f '$c/skills/acme-event-client/SKILL.md' ]"
+		assert "project-type hook registered" "grep -q 'project-type-context.sh' '$c/settings.json'"
+	fi
+}
+
 test_claude_md_trailing_lines() {
 	echo "TEST: trailing blank lines in CLAUDE.md are kept"
 	c="$TMPDIR/claude7"
@@ -173,12 +264,15 @@ homeB="$TMPDIR/home-b"
 createHome "$homeA"
 createHome "$homeB"
 grep -v 'git stash' "$homeB/user-setup/permissions.txt" > "$TMPDIR/p" && mv "$TMPDIR/p" "$homeB/user-setup/permissions.txt"
+rm -rf "$homeB/skills/toolarium-liquibase"
 
 test_fresh_install
 test_keep_user_settings
 test_invalid_json
 test_claude_md_trailing_lines
 test_empty_rule_list
+test_skills
+test_organization_layer
 printResults
 
 

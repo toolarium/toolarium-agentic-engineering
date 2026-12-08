@@ -45,6 +45,10 @@ docs/
   anti-patterns/  # Failure modes observed in practice and how to avoid them
   adr/            # Architecture/decision records for choices made in this repo
   conventions/    # Conventions for this repo's own artifacts (e.g. Bash script style)
+bin/              # Setup scripts (agentic-setup.sh/.bat/.ps1) and their includes
+user-setup/       # Generic rules and permission rules installed into ~/.claude
+skills/           # Generic guideline skills, installed into ~/.claude/skills
+project-types/    # Relevant skills per common-gradle-build project type
 templates/
   claude-code/    # Claude Code adapter: CLAUDE.md, settings.json, hooks, agents
   generic/        # Vendor-neutral templates following the AGENTS.md convention

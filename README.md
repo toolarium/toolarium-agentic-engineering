@@ -92,10 +92,24 @@ version, run the setup again.
 
 | File in `~/.claude` | Change |
 |---|---|
-| `CLAUDE.md` | Adds a marked block that imports [user-setup/rules.md](user-setup/rules.md): collaboration, workflow, boundaries, toolarium conventions |
-| `settings.json` | Adds the rules of [user-setup/permissions.txt](user-setup/permissions.txt) (deny `git commit`/`git push` and reading or writing credentials, ask before `git stash`), disables the `auto` and `bypassPermissions` modes, and registers the hooks [block-credential-access](templates/claude-code/hooks/block-credential-access.sh) and [check-override-recorded](templates/claude-code/hooks/check-override-recorded.sh) |
-| `toolarium-agentic-engineering.managed` | The rules added by the setup, so an update can remove rules that are no longer listed |
-| `toolarium-agentic-engineering.properties` | Installed version, folder and date |
+| `CLAUDE.md` | Adds a marked block that imports [user-setup/rules.md](user-setup/rules.md) (collaboration, workflow, boundaries, toolarium conventions) and the organization's `rules.md` |
+| `settings.json` | Adds the rules of [user-setup/permissions.txt](user-setup/permissions.txt) (deny `git commit`/`git push` and reading or writing credentials, ask before `git stash`) plus the organization's deny/ask rules, disables the `auto` and `bypassPermissions` modes, and registers the hooks [block-credential-access](templates/claude-code/hooks/block-credential-access.sh), [check-override-recorded](templates/claude-code/hooks/check-override-recorded.sh) and [project-type-context](templates/claude-code/hooks/project-type-context.sh) |
+| `skills/` | Installs the guideline skills of [skills/](skills/) and of the organization — loaded only when a task needs them |
+| `toolarium-agentic-engineering.managed`, `.skills` | The rules and skills added by the setup, so an update can remove what is no longer provided |
+| `toolarium-agentic-engineering.properties` | Installed version, folders and date |
+
+### Guidelines and project types
+
+Guidelines are [skills](skills/): only a one-line description per guideline is always loaded, the full text when a
+task needs it. At the start of each session, the `project-type-context` hook reads `projectType` from the project's
+`gradle.properties` (the common-gradle-build project types) and adds the names of the relevant skills, listed in
+[project-types/](project-types/). No project file is changed.
+
+### Organizations
+
+An organization adds its own rules, deny/ask rules, skills, project-type lists and hooks in an `agentic/` folder of its cb
+organization config; the setup picks it up automatically from the active organization config. See
+[Organization layer](docs/organization-layer.md).
 
 - **Your own settings stay:** keys, rules, hooks and text you added yourself are never changed or removed.
 - **Backups:** every changed file is copied to `<file>.<timestamp>.bak` first.
@@ -141,6 +155,8 @@ and the matching Overrides row:
 | [templates/generic](templates/generic/) | Vendor-neutral templates (AGENTS.md convention) |
 | [bin](bin/) | Setup scripts (`agentic-setup.sh`, `.bat`, `.ps1`) |
 | [user-setup](user-setup/) | Generic rules and permission rules installed into `~/.claude` |
+| [skills](skills/) | Generic guideline skills (build, Java, testing, documentation, Dockerfile, Quarkus, Liquibase) |
+| [project-types](project-types/) | Relevant skills per common-gradle-build project type |
 | [test](test/) | Test scripts for the setup and the hooks |
 | [evals](evals/) | Evals that validate practices |
 | [experiments](experiments/) | Time-boxed experiments with results |

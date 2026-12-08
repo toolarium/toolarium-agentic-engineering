@@ -23,6 +23,9 @@ Generic rules for every project, installed by `cb --install agentic-engineering`
 - Never read or write credentials: SSH/GPG keys, cloud and CLI tokens, registry credentials, OS credential stores,
   `.env` files, private keys.
 - Ask before reading anything outside the current project.
+- Never commit secrets: no passwords, API keys, tokens, certificates or private keys in any file — reference them
+  through environment variables (e.g. `${DB_PASSWORD}`).
+- Never reveal credentials found inside project files: don't show, log or copy them into output or generated files.
 - Never relax these rules on your own. A human may override a rule for a project; record every override in the
   project's Overrides table (`AGENTS.md`, else `CLAUDE.md`) with date, rule, override, reason and who.
 
@@ -31,3 +34,5 @@ Generic rules for every project, installed by `cb --install agentic-engineering`
 - Build with `cb` when it is available (`cb build`, `cb test -q`); use `./gradlew` only as fallback.
 - Compile check only: `cb -x test -x javadoc -x htmlDependencyReport -x checkstyleMain -x checkstyleTest`.
 - Scripts are Bash (`.sh`), no Python or Node, POSIX tools only; they must run in Git Bash on Windows.
+- Guidelines are available as skills (`toolarium-*` and the organization's); the project's relevant skills are
+  listed at session start — load a skill as soon as the task touches its topic.

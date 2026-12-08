@@ -1,0 +1,6 @@
+# Skills relevant for projectType = java-library (gradle.properties); one skill per line, "include <type>" reuses a list
+toolarium-common-build
+toolarium-common-gradle-build
+toolarium-java-coding-standards
+toolarium-java-testing
+toolarium-documentation

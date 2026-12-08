@@ -30,6 +30,10 @@
 # - managedFile:    managed rules, one per line: <deny|ask> <rule>
 # - oldManagedFile: rules managed by the previous run (may be missing)
 # - hooksFile:      JSON object {"<event>": [<hook groups>], ...}
+# - orgHooksFile:   organization hooks in the same format (optional); only
+#                   groups containing orgMarker (the organization folder)
+#                   are added, others are skipped with a warning
+# - orgMarker:      the organization folder, as substituted into its hooks
 # - hookMarkers:    |-separated strings identifying managed hook groups
 # Exit code 2 and a message on stderr if a file is not valid JSON.
 
@@ -285,6 +289,25 @@ function mergeHooks(rootId, managedHooksId,   hooksId, i, j, eventName, eventId,
 }
 
 
+function addOrganizationHooks(managedHooksId, orgHooksId,   i, j, eventName, orgEventId, eventId, group) {
+	for (i = 1; i <= childCount[orgHooksId]; i++) {
+		eventName = childKey[orgHooksId, i]
+		gsub(/^"|"$/, "", eventName)
+		orgEventId = childNode[orgHooksId, i]
+		if (nodeType[orgEventId] != "a") fail("organization hooks: \"" eventName "\" must be an array")
+		eventId = ensureChild(managedHooksId, eventName, "a")
+		for (j = 1; j <= childCount[orgEventId]; j++) {
+			group = childNode[orgEventId, j]
+			if (orgMarker == "" || !index(serialize(group, 0), orgMarker)) {
+				print "settings-merge: skipped organization hook in " eventName " (its command must use ${AGENTIC_ORGANIZATION_DIR})" > "/dev/stderr"
+				continue
+			}
+			appendChild(eventId, "", group)
+		}
+	}
+}
+
+
 #########################################################################
 # main
 #########################################################################
@@ -295,6 +318,11 @@ BEGIN {
 
 	managedHooksId = parseJson(readFile(hooksFile))
 	if (nodeType[managedHooksId] != "o") fail("managed hooks must be a JSON object")
+	if (orgHooksFile != "") {
+		orgHooksId = parseJson(readFile(orgHooksFile))
+		if (nodeType[orgHooksId] != "o") fail("organization hooks.json must contain a JSON object")
+		addOrganizationHooks(managedHooksId, orgHooksId)
+	}
 
 	rootId = parseJson(readFile(settingsFile))
 	if (nodeType[rootId] != "o") fail("settings.json must contain a JSON object")

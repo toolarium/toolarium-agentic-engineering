@@ -93,6 +93,42 @@ test_opt_out() {
 	assert "shell command touching the opt-out file denied" "commandInput 'echo hooks=off > .toolarium-agentic-engineering' | (cd '$p' && CLAUDE_PROJECT_DIR='$p' bash '$hook') | grep -q 'Only a human'"
 }
 
+test_project_type_context() {
+	echo "TEST: project-type-context adds the relevant skills of the project type"
+	p="$TMPDIR/ptype"
+	org="$TMPDIR/org/agentic"
+	mkdir -p "$p" "$org/project-types"
+	hook="$hookDir/project-type-context.sh"
+	runHook() { echo '{}' | (cd "$p" && CLAUDE_PROJECT_DIR="$p" CLAUDE_CONFIG_DIR="$TMPDIR/claude-none" AGENTIC_ORGANIZATION_DIR="$1" bash "$hook"); }
+
+	assert "no gradle.properties: no output" "[ -z \"\$(runHook '')\" ]"
+	printf 'projectType = java-library\r\n' > "$p/gradle.properties"
+	runHook '' > "$TMPDIR/ptype.json"
+	assert "java-library: valid JSON" "isValidJson '$TMPDIR/ptype.json'"
+	assert "java-library: coding standards listed" "grep -q 'toolarium-java-coding-standards' '$TMPDIR/ptype.json'"
+	assert "java-library: no dockerfile" "! grep -q 'toolarium-dockerfile' '$TMPDIR/ptype.json'"
+
+	printf 'projectType=quarkus\n' > "$p/gradle.properties"
+	printf 'dependencies {\n    implementation "io.quarkus:quarkus-arc"\n}\n' > "$p/build.gradle"
+	assert "quarkus without database: no liquibase" "runHook '' | grep -q 'Project type: quarkus ' && ! runHook '' | grep -q liquibase"
+	printf 'dependencies {\n    implementation "io.quarkus:quarkus-liquibase"\n}\n' > "$p/build.gradle"
+	assert "quarkus with liquibase: quarkus-database incl. quarkus skills" "runHook '' | grep -q 'quarkus-database' && runHook '' | grep -q 'toolarium-liquibase' && runHook '' | grep -q 'toolarium-quarkus-health-checks'"
+
+	printf '# org\ninclude quarkus\nacme-event-client\n' > "$org/project-types/quarkus-database.txt"
+	assert "organization layer adds its skills" "runHook '$org' | grep -q 'acme-event-client'"
+	assert "skills are not listed twice" "[ \$(runHook '$org' | grep -o 'toolarium-common-build' | wc -l) -eq 1 ]"
+
+	printf 'projectType = docker\n' > "$p/gradle.properties"
+	assert "deprecated docker treated as container" "runHook '' | grep -q 'Project type: container'"
+	printf 'projectType = unknown-type\n' > "$p/gradle.properties"
+	assert "unknown type: no output" "[ -z \"\$(runHook '')\" ]"
+
+	printf 'projectType = java-library\n' > "$p/gradle.properties"
+	printf 'hooks=off\n' > "$p/.toolarium-agentic-engineering"
+	printf '| 2026-12-08 | toolarium-agentic-engineering hooks | off | test | someone |\n' > "$p/AGENTS.md"
+	assert "opted out: no output" "[ -z \"\$(runHook '')\" ]"
+}
+
 test_doc_header_hook() {
 	echo "TEST: check-doc-header validates document headers"
 	d="$TMPDIR/repo/docs"
@@ -178,6 +214,7 @@ test_stop_hook() {
 echo "Running agentic-hooks tests..."
 test_credential_hook
 test_opt_out
+test_project_type_context
 test_doc_header_hook
 test_override_hook
 test_lint_hook
