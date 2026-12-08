@@ -78,8 +78,11 @@ Principles, patterns and anti-patterns follow the same spirit: context, the idea
 ## Working conventions
 
 - Language: English. Format: GitHub-flavored Markdown. Diagrams: Mermaid.
-- Scripts and hooks are Bash scripts (`.sh`) — no Python or Node. They must run on Linux, macOS and Windows
-  (Git Bash): stick to POSIX tools (`grep`, `sed`, `awk`), don't assume `jq`, and tolerate CRLF line endings.
+- Scripts are `.sh` (Linux, macOS, Git Bash) — no Python or Node. They use POSIX tools (`grep`, `sed`, `awk`),
+  don't assume `jq`, and tolerate CRLF line endings. Hooks are `.sh` (Claude Code runs them with Git Bash on Windows).
+- Entry points that must run from the Windows command prompt get a `.bat` (common-build standard). Where batch is not
+  enough, the `.bat` calls a PowerShell script (`.ps1`); PowerShell is only ever called through a `.bat` wrapper
+  (e.g. `bin/agentic-setup.bat` → `agentic-setup.sh` with Git Bash, else `agentic-setup.ps1`).
 - Scripts follow the toolarium script style described in [docs/conventions/bash-scripts.md](docs/conventions/bash-scripts.md)
   (header banner, function banners, `main`, `EOF` footer, tabs, camelCase).
 - When adding, renaming or removing content, update the relevant index/README and links.

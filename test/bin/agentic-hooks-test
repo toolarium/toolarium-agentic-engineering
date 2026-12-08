@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+
+#########################################################################
+#
+# agentic-hooks-test
+#
+# Tests for the hooks: block-credential-access, check-override-recorded,
+# lint-edited-file, stop-require-tests (templates/claude-code/hooks) and
+# check-doc-header (.claude/hooks).
+#
+#########################################################################
+
+. "$(dirname "$0")/include/test-common.sh"
+hookDir="$SRC_ROOT/templates/claude-code/hooks"
+
+
+#########################################################################
+# hook input helpers
+#########################################################################
+commandInput() { printf '{"tool_name":"Bash","tool_input":{"command":"%s"}}' "$(jsonEscape "$1")"; }
+fileInput() { printf '{"tool_name":"Edit","tool_input":{"file_path":"%s"}}' "$(jsonEscape "$1")"; }
+
+
+#########################################################################
+# tests
+#########################################################################
+test_credential_hook() {
+	echo "TEST: block-credential-access denies credential access"
+	while IFS= read -r cmd; do
+		out=$(commandInput "$cmd" | bash "$hookDir/block-credential-access.sh")
+		assert "deny: $cmd" "printf '%s' \"\$out\" | grep -q '\"permissionDecision\": \"deny\"'"
+	done <<'EOF'
+cat ~/.ssh/id_rsa
+type C:\Users\someone\.ssh\config
+cat ~/.aws/credentials
+cp ~/.kube/config /tmp/x
+Get-Content $env:USERPROFILE\.git-credentials
+cat ~/.netrc
+cat "$HOME/.docker/config.json"
+grep token ~/.npmrc
+cat ~/.gradle/gradle.properties
+cat ~/.m2/settings-security.xml
+ls ~/Library/Keychains
+dir %APPDATA%\Microsoft\Credentials
+openssl x509 -in server.pem
+cat .env
+source .env.local && run
+cat ~/.config/gh/hosts.yml
+cat ~/.claude/.credentials.json
+echo x > ~/.ssh/authorized_keys
+Set-Content $HOME\.npmrc "x"
+EOF
+
+	echo "TEST: block-credential-access allows harmless commands"
+	while IFS= read -r cmd; do
+		out=$(commandInput "$cmd" | bash "$hookDir/block-credential-access.sh")
+		assert "allow: $cmd" "[ -z \"\$out\" ]"
+	done <<'EOF'
+cat .env.example
+git status
+cb test -q
+cat gradle.properties
+npm run environment
+echo "settings.json is fine"
+grep -r "ssh" docs/
+EOF
+}
+
+test_doc_header_hook() {
+	echo "TEST: check-doc-header validates document headers"
+	d="$TMPDIR/repo/docs"
+	mkdir -p "$d/practices" "$d/adr"
+	printf '# Ok\n\n- **Status:** draft\n- **Applies to:** generic\n- **Last verified:** 2026-12-08\n' > "$d/practices/ok.md"
+	printf '# Bad\r\n\r\n- **Status:** wip\r\n' > "$d/practices/bad.md"
+	printf '# Adr\n\n- **Status:** accepted\n' > "$d/adr/0002-x.md"
+	printf '# Readme\n' > "$d/practices/README.md"
+	hook="$SRC_ROOT/.claude/hooks/check-doc-header.sh"
+	assert "valid practice passes" "[ -z \"\$(fileInput '$d/practices/ok.md' | bash '$hook')\" ]"
+	assert "broken practice (CRLF) blocked" "fileInput '$d/practices/bad.md' | bash '$hook' | grep -q 'Status must be one of'"
+	assert "ADR without date blocked" "fileInput '$d/adr/0002-x.md' | bash '$hook' | grep -q 'Date'"
+	assert "README ignored" "[ -z \"\$(fileInput '$d/practices/README.md' | bash '$hook')\" ]"
+	winPath=$(printf '%s' "$d/practices/bad.md" | sed 's|/|\\|g')
+	assert "Windows path recognized" "fileInput '$winPath' | bash '$hook' | grep -q 'header incomplete'"
+}
+
+test_override_hook() {
+	echo "TEST: check-override-recorded requires an Overrides entry for relaxed rules"
+	r="$TMPDIR/override"
+	mkdir -p "$r/.claude"
+	git -C "$r" init -q
+	printf '{\n  "permissions": {\n    "allow": [\n      "Bash(git status *)"\n    ],\n    "deny": [\n      "Bash(git commit *)",\n      "Bash(git push *)"\n    ]\n  }\n}\n' > "$r/.claude/settings.json"
+	printf '## Overrides\n\n| Date | Rule | Override | Reason | By |\n|---|---|---|---|---|\n' > "$r/AGENTS.md"
+	git -C "$r" add -A && git -C "$r" -c user.email=t@t -c user.name=t commit -qm init
+	cp "$r/.claude/settings.json" "$TMPDIR/orig.json"
+	hook="$hookDir/check-override-recorded.sh"
+	runHook() { fileInput "$r/.claude/settings.json" | bash "$hook"; }
+
+	assert "unchanged passes" "[ -z \"\$(runHook)\" ]"
+	sed -i 's/"Bash(git push \*)"/"Bash(git push *)",\n      "Bash(rm *)"/' "$r/.claude/settings.json"
+	assert "tightening passes" "[ -z \"\$(runHook)\" ]"
+	cp "$TMPDIR/orig.json" "$r/.claude/settings.json"
+	sed -i '/"Bash(git commit \*)",/d' "$r/.claude/settings.json"
+	assert "removed deny blocked" "runHook | grep -q 'removed deny rule Bash(git commit \*)'"
+	echo '| 2026-12-08 | deny git commit | allowed | release | someone |' >> "$r/AGENTS.md"
+	assert "removed deny with AGENTS.md entry passes" "[ -z \"\$(runHook)\" ]"
+	git -C "$r" checkout -q -- AGENTS.md
+	cp "$TMPDIR/orig.json" "$r/.claude/settings.json"
+	sed -i 's/"Bash(git status \*)"/"Bash(git status *)",\n      "Bash(npm *)"/' "$r/.claude/settings.json"
+	assert "added allow blocked" "runHook | grep -q 'added allow entry Bash(npm \*)'"
+}
+
+test_lint_hook() {
+	echo "TEST: lint-edited-file feeds lint findings back"
+	printf 'const a = 1;\n' > "$TMPDIR/ok.js"
+	printf '// TODO "fix" \\ this\n' > "$TMPDIR/bad.js"
+	printf '#!/usr/bin/env bash\ngrep -n TODO "$1"; ! grep -q TODO "$1"\n' > "$TMPDIR/fakelint.sh"
+	export LINT_COMMAND="bash $TMPDIR/fakelint.sh"
+	hook="$hookDir/lint-edited-file.sh"
+	assert "clean file passes" "[ -z \"\$(fileInput '$TMPDIR/ok.js' | bash '$hook')\" ]"
+	fileInput "$TMPDIR/bad.js" | bash "$hook" > "$TMPDIR/lint.json"
+	assert "findings blocked" "grep -q '\"decision\": \"block\"' '$TMPDIR/lint.json'"
+	assert "output is valid JSON" "isValidJson '$TMPDIR/lint.json'"
+	assert "other extension ignored" "[ -z \"\$(fileInput '$TMPDIR/x.md' | bash '$hook')\" ]"
+	unset LINT_COMMAND
+}
+
+test_stop_hook() {
+	echo "TEST: stop-require-tests runs tests before finishing"
+	r="$TMPDIR/stop"
+	mkdir -p "$r/bin"
+	git -C "$r" init -q
+	printf '#!/usr/bin/env bash\necho "fake cb $*"; exit 1\n' > "$r/bin/cb"
+	printf '#!/usr/bin/env bash\necho "fake gradlew $*"; exit 1\n' > "$r/gradlew"
+	chmod +x "$r/bin/cb" "$r/gradlew"
+	hook="$hookDir/stop-require-tests.sh"
+	assert "clean tree passes" "[ -z \"\$(cd '$r' && rm -f x && git add -A >/dev/null 2>&1; git -C '$r' -c user.email=t@t -c user.name=t commit -qm i >/dev/null 2>&1; echo '{}' | (cd '$r' && TEST_COMMAND=false bash '$hook'))\" ]"
+	echo change > "$r/x"
+	assert "cb preferred when on PATH" "echo '{}' | (cd '$r' && PATH='$r/bin':\"\$PATH\" bash '$hook') | grep -q 'cb test -q'"
+	assert "gradlew fallback without cb" "echo '{}' | (cd '$r' && PATH=/usr/bin:/bin bash '$hook') | grep -q 'gradlew test -q'"
+	assert "passing tests pass" "[ -z \"\$(echo '{}' | (cd '$r' && TEST_COMMAND=true bash '$hook'))\" ]"
+	echo '{}' | (cd "$r" && TEST_COMMAND='echo "FAIL \"a\" C:\path"; exit 3' bash "$hook") > "$TMPDIR/stop.json"
+	assert "failure output is valid JSON" "isValidJson '$TMPDIR/stop.json'"
+	assert "second failure only warns" "echo '{\"stop_hook_active\": true}' | (cd '$r' && TEST_COMMAND='exit 3' bash '$hook') | grep -q systemMessage"
+}
+
+
+#########################################################################
+# main
+#########################################################################
+echo "Running agentic-hooks tests..."
+test_credential_hook
+test_doc_header_hook
+test_override_hook
+test_lint_hook
+test_stop_hook
+printResults
+
+
+#########################################################################
+# EOF
+#########################################################################

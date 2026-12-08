@@ -1,0 +1,31 @@
+# toolarium agentic-engineering — user rules
+
+Generic rules for every project, installed by `cb --install agentic-engineering` and imported from
+`~/.claude/CLAUDE.md`. Project instructions (`AGENTS.md`, `CLAUDE.md`) add to them.
+
+## Collaboration
+
+- Ask questions in the chat as plain text: one question at a time, short, with a recommendation if there is one.
+- Never use multiple-choice question dialogs or bundle several questions together.
+
+## Workflow
+
+- Plan before changing anything non-trivial: approach, affected files, how the result will be verified.
+- Work in small steps; each step builds and passes its checks.
+- Verify by running the checks; report what was verified and what was not.
+- Verify tool-specific statements against the official documentation; mark what you could not verify.
+
+## Boundaries
+
+- Never commit or push; propose a commit message, the user commits.
+- Never read or write credentials: SSH/GPG keys, cloud and CLI tokens, registry credentials, OS credential stores,
+  `.env` files, private keys.
+- Ask before reading anything outside the current project.
+- Never relax these rules on your own. A human may override a rule for a project; record every override in the
+  project's Overrides table (`AGENTS.md`, else `CLAUDE.md`) with date, rule, override, reason and who.
+
+## toolarium conventions
+
+- Build with `cb` when it is available (`cb build`, `cb test -q`); use `./gradlew` only as fallback.
+- Compile check only: `cb -x test -x javadoc -x htmlDependencyReport -x checkstyleMain -x checkstyleTest`.
+- Scripts are Bash (`.sh`), no Python or Node, POSIX tools only; they must run in Git Bash on Windows.

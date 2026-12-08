@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+
+#########################################################################
+#
+# agentic-setup-test
+#
+# Tests for bin/agentic-setup.sh (default) or, with
+# AGENTIC_SETUP_IMPL=powershell, bin/agentic-setup.ps1 (Windows only):
+# fresh install, idempotency, keeping user settings, update to a new
+# version folder, invalid JSON.
+# Uses temporary Claude folders only; never touches ~/.claude.
+#
+#########################################################################
+
+. "$(dirname "$0")/include/test-common.sh"
+IMPL="${AGENTIC_SETUP_IMPL:-bash}"
+
+
+#########################################################################
+# createHome: copies the installation files to a version folder
+#########################################################################
+createHome() {
+	mkdir -p "$1/templates/claude-code"
+	cp -r "$SRC_ROOT/bin" "$SRC_ROOT/user-setup" "$SRC_ROOT/VERSION" "$1/"
+	cp -r "$SRC_ROOT/templates/claude-code/hooks" "$1/templates/claude-code/"
+}
+
+
+#########################################################################
+# runSetup: runs the setup of an installation folder for a Claude folder
+#########################################################################
+runSetup() {
+	if [ "$IMPL" = "powershell" ]; then
+		powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$1/bin/agentic-setup.ps1")" --claude-dir "$(cygpath -m "$2")"
+	else
+		bash "$1/bin/agentic-setup.sh" --claude-dir "$2"
+	fi
+}
+
+count() { grep -cF -- "$2" "$1"; }
+
+
+#########################################################################
+# tests
+#########################################################################
+test_fresh_install() {
+	echo "TEST: install into an empty Claude folder"
+	c="$TMPDIR/claude1"
+	runSetup "$homeA" "$c" > /dev/null
+	assert "settings.json is valid JSON" "isValidJson '$c/settings.json'"
+	assert "deny rule present once" "[ \$(count '$c/settings.json' '\"Bash(git commit *)\"') -eq 1 ]"
+	assert "auto mode disabled" "grep -q '\"disableAutoMode\": \"disable\"' '$c/settings.json'"
+	if [ "$IMPL" = "powershell" ]; then
+		assert "no hooks registered (no Bash)" "! grep -q 'block-credential-access.sh' '$c/settings.json'"
+	else
+		assert "credential hook registered" "grep -q 'home-a/templates/claude-code/hooks/block-credential-access.sh' '$c/settings.json'"
+	fi
+	assert "CLAUDE.md imports the rules" "grep -q '^@.*home-a/user-setup/rules.md' '$c/CLAUDE.md'"
+	assert "version recorded" "grep -q '^version=' '$c/toolarium-agentic-engineering.properties'"
+
+	echo "TEST: second run changes nothing"
+	out=$(runSetup "$homeA" "$c")
+	assert "both files unchanged" "[ \$(printf '%s' \"\$out\" | grep -c Unchanged) -eq 2 ]"
+	assert "no backups created" "! ls '$c'/*.bak >/dev/null 2>&1"
+}
+
+test_keep_user_settings() {
+	echo "TEST: existing user settings are kept"
+	c="$TMPDIR/claude3"
+	mkdir -p "$c"
+	cat > "$c/settings.json" <<'EOF'
+{
+  "tui": "fullscreen",
+  "permissions": {
+    "allow": [
+      "Bash(npm run *)"
+    ],
+    "deny": [
+      "Bash(rm -rf *)",
+      "Bash(git push *)"
+    ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "echo \"done {x}\"" }
+        ]
+      }
+    ]
+  }
+}
+EOF
+	printf '# My notes\n\n- prefer short answers\n' > "$c/CLAUDE.md"
+	runSetup "$homeA" "$c" > /dev/null
+	assert "valid JSON" "isValidJson '$c/settings.json'"
+	assert "user key kept" "grep -q '\"tui\": \"fullscreen\"' '$c/settings.json'"
+	assert "user allow rule kept" "grep -q 'Bash(npm run \*)' '$c/settings.json'"
+	assert "user deny rule kept" "grep -q 'Bash(rm -rf \*)' '$c/settings.json'"
+	assert "duplicate rule not doubled" "[ \$(count '$c/settings.json' '\"Bash(git push *)\"') -eq 1 ]"
+	assert "user hook kept (braces in string)" "grep -qF 'done {x}' '$c/settings.json'"
+	assert "settings backup created" "ls '$c'/settings.json.*.bak >/dev/null 2>&1"
+	assert "user CLAUDE.md text kept" "grep -q 'prefer short answers' '$c/CLAUDE.md'"
+
+	echo "TEST: update to a new version folder"
+	runSetup "$homeB" "$c" > /dev/null
+	assert "valid JSON" "isValidJson '$c/settings.json'"
+	assert "old hook path removed" "! grep -q 'home-a/' '$c/settings.json'"
+	if [ "$IMPL" != "powershell" ]; then
+		assert "new hook path present once" "[ \$(count '$c/settings.json' 'home-b/templates/claude-code/hooks/block-credential-access.sh') -eq 1 ]"
+	fi
+	assert "dropped managed rule removed" "! grep -q 'git stash' '$c/settings.json'"
+	assert "user rules still kept" "grep -q 'Bash(rm -rf \*)' '$c/settings.json' && grep -q 'Bash(npm run \*)' '$c/settings.json'"
+	assert "user hook still kept" "grep -qF 'done {x}' '$c/settings.json'"
+	assert "one import block, pointing to B" "grep -q 'home-b/user-setup/rules.md' '$c/CLAUDE.md' && ! grep -q 'home-a' '$c/CLAUDE.md' && [ \$(count '$c/CLAUDE.md' 'toolarium-agentic-engineering:begin') -eq 1 ]"
+}
+
+test_invalid_json() {
+	echo "TEST: invalid settings.json is not touched"
+	c="$TMPDIR/claude5"
+	mkdir -p "$c"
+	printf '{ "tui": "x"\n' > "$c/settings.json"
+	cp "$c/settings.json" "$TMPDIR/orig5"
+	runSetup "$homeA" "$c" > /dev/null 2> "$TMPDIR/err5"
+	rc=$?
+	assert "exit code non-zero" "[ $rc -ne 0 ]"
+	assert "file unchanged" "cmp -s '$c/settings.json' '$TMPDIR/orig5'"
+	assert "error message" "grep -q 'Could not merge' '$TMPDIR/err5'"
+}
+
+
+#########################################################################
+# main
+#########################################################################
+echo "Running agentic-setup tests ($IMPL)..."
+homeA="$TMPDIR/home-a"
+homeB="$TMPDIR/home-b"
+createHome "$homeA"
+createHome "$homeB"
+grep -v 'git stash' "$homeB/user-setup/permissions.txt" > "$TMPDIR/p" && mv "$TMPDIR/p" "$homeB/user-setup/permissions.txt"
+
+test_fresh_install
+test_keep_user_settings
+test_invalid_json
+printResults
+
+
+#########################################################################
+# EOF
+#########################################################################

@@ -1,0 +1,83 @@
+name: Agentic Test
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+# Cancel in-progress runs when a new commit is pushed to the same branch/PR.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+
+  #######################################################################
+  # Linux - shell test scripts (test/bin/*)
+  #######################################################################
+  agentic-test-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set executable permissions
+        run: chmod -R +x bin/ test/bin/
+
+      - name: agentic-setup-test
+        run: test/bin/agentic-setup-test
+
+      - name: agentic-hooks-test
+        run: test/bin/agentic-hooks-test
+
+
+  #######################################################################
+  # macOS - shell test scripts (test/bin/*)
+  #######################################################################
+  agentic-test-macos:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set executable permissions
+        run: chmod -R +x bin/ test/bin/
+
+      - name: agentic-setup-test
+        run: test/bin/agentic-setup-test
+
+      - name: agentic-hooks-test
+        run: test/bin/agentic-hooks-test
+
+
+  #######################################################################
+  # Windows - Git Bash and PowerShell (agentic-setup.bat fallback)
+  #######################################################################
+  agentic-test-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: agentic-setup-test (Git Bash)
+        shell: bash
+        run: bash test/bin/agentic-setup-test
+
+      - name: agentic-setup-test (PowerShell, without Git Bash)
+        shell: bash
+        env:
+          AGENTIC_SETUP_IMPL: powershell
+        run: bash test/bin/agentic-setup-test
+
+      - name: agentic-hooks-test
+        shell: bash
+        run: bash test/bin/agentic-hooks-test
+
+      - name: agentic-setup.bat
+        shell: cmd
+        run: |
+          call bin\agentic-setup.bat --claude-dir %RUNNER_TEMP%\claude-bat
+          if errorlevel 1 exit /b 1
+          findstr /C:"disableAutoMode" %RUNNER_TEMP%\claude-bat\settings.json
