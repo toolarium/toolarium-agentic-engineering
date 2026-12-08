@@ -7,7 +7,7 @@ and are never deleted — a replaced decision gets status `superseded by NNNN`.
 
 | ADR | Title | Status |
 |---|---|---|
-| [0001](0001-scope-and-principles.md) | Scope and principles | proposed |
+| [0001](0001-scope-and-principles.md) | Scope and principles | accepted |
 
 ## Template
 
