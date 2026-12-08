@@ -1,0 +1,47 @@
+# AGENTS.md
+
+<!-- Template: vendor-neutral instructions for any coding agent. Keep it under 200 lines: only what an agent can't
+     derive from the repository and needs in every session. Replace the placeholders, delete these comments.
+     See docs/practices/keep-instruction-file-lean.md. -->
+
+## Purpose
+
+<One or two sentences: what this project is and who uses it.>
+
+## Commands
+
+- Build: `<build command>` <!-- e.g. cb build (toolarium common-build) or ./gradlew build -->
+- All tests: `<test command>` · One test: `<single test command>`
+- Lint one file: `<lint command> <file>`
+
+## Structure
+
+<Only what is not obvious from the tree, e.g. "API handlers in src/api/".>
+
+## Conventions
+
+- <Convention that differs from the language/framework default.>
+- Details: [docs/<topic>.md](docs/<topic>.md)
+
+## Workflow
+
+- Plan before changing anything non-trivial: approach, affected files, how the result will be verified.
+- Work in small steps; each step builds and passes its checks.
+- Verify by running the checks; report what was verified and what was not.
+
+## Boundaries
+
+- Never commit or push; propose a commit message, a human commits.
+- Never read or write credentials: SSH/GPG keys, cloud and CLI tokens, registry credentials, OS credential stores,
+  `.env` files, private keys.
+- Ask before reading anything outside this repository.
+- Never relax these rules on your own (see Overrides).
+
+## Overrides
+
+Only a human may override a rule for this project. When asked to, the agent applies the override and records it
+here in the same change.
+
+| Date | Rule | Override | Reason | By |
+|---|---|---|---|---|
+| — | — | none | — | — |
