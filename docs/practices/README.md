@@ -11,3 +11,4 @@ Concrete, actionable best practices — one practice per file, named `kebab-case
 | [Enforce must-hold rules in the harness, not in prose](enforce-rules-in-the-harness.md) | adopted | generic, claude-code |
 | [Plan → implement → verify](plan-implement-verify.md) | adopted | generic, claude-code |
 | [Give the agent fast, precise feedback](fast-precise-feedback.md) | adopted | generic, claude-code |
+| [Delegate noisy work to subagents](delegate-noisy-work-to-subagents.md) | adopted | generic, claude-code |
