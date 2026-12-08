@@ -83,6 +83,8 @@ Principles, patterns and anti-patterns follow the same spirit: context, the idea
 - Scripts follow the toolarium script style described in [docs/conventions/bash-scripts.md](docs/conventions/bash-scripts.md)
   (header banner, function banners, `main`, `EOF` footer, tabs, camelCase).
 - Claude never runs `git commit` or `git push` (enforced by deny rules); the maintainer commits.
+- Claude never reads or writes credentials (keys, tokens, `.env`, OS credential stores) and asks before any read
+  outside the project (enforced by deny rules, disabled auto/bypass modes and a PreToolUse hook).
 - When adding, renaming or removing content, update the relevant index/README and links.
 - Record significant structural decisions as an ADR in `docs/adr/` (`NNNN-title.md`).
 - Keep this CLAUDE.md lean: it is loaded into every session. Move details into `docs/` and link them here.

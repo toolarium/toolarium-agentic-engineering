@@ -35,9 +35,11 @@ principles 2 (verification over trust) and 5 (least privilege).
 - Compaction loses detail; keeping noise out of the main context delays it
   ([context and memory](../harness/context-and-memory.md#compaction)).
 
-**Evidence in this repository:** the same principle was applied while writing the harness docs — large
-documentation pages (up to ~300,000 characters) were fetched into files and searched, with only the relevant
-excerpts entering the main context. A dedicated subagent experiment is still open (see `experiments/`).
+**Evidence in this repository:** the
+[research subagent experiment](../../experiments/2026-12-08-research-subagent-context/README.md) delegated a
+question across 13 documents: the subagent used ~25,900 tokens, the main session received ~750 — about 1 : 35,
+with a correct, spot-checked result. The same idea was applied while writing the harness docs: large documentation
+pages were fetched into files and searched, with only relevant excerpts entering the main context.
 
 ## Example
 

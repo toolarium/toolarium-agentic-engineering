@@ -1,5 +1,7 @@
 {
   "permissions": {
+    "disableBypassPermissionsMode": "disable",
+    "disableAutoMode": "disable",
     "allow": [
       "Bash(git status *)",
       "Bash(git diff *)",
@@ -9,17 +11,115 @@
       "WebFetch(domain:docs.claude.com)",
       "WebFetch(domain:modelcontextprotocol.io)"
     ],
+    "ask": [
+      "Bash(git stash *)",
+      "PowerShell(git stash *)"
+    ],
     "deny": [
       "Bash(git commit *)",
       "Bash(git push *)",
       "PowerShell(git commit *)",
       "PowerShell(git push *)",
-      "Read(./.env)",
-      "Read(./.env.*)",
-      "Read(./**/secrets/**)"
+
+      "Read(~/.ssh/**)",
+      "Read(~/.gnupg/**)",
+      "Read(~/.aws/**)",
+      "Read(~/.azure/**)",
+      "Read(~/.config/gcloud/**)",
+      "Read(~/.config/gh/**)",
+      "Read(~/.kube/**)",
+      "Read(~/.docker/config.json)",
+      "Read(~/.git-credentials)",
+      "Read(~/.netrc)",
+      "Read(~/_netrc)",
+      "Read(~/.npmrc)",
+      "Read(~/.pypirc)",
+      "Read(~/.gradle/gradle.properties)",
+      "Read(~/.m2/settings.xml)",
+      "Read(~/.m2/settings-security.xml)",
+      "Read(~/.password-store/**)",
+      "Read(~/.claude/.credentials.json)",
+      "Read(~/Library/Keychains/**)",
+      "Read(~/AppData/Roaming/Microsoft/Credentials/**)",
+      "Read(~/AppData/Local/Microsoft/Credentials/**)",
+      "Read(~/AppData/Roaming/Microsoft/Protect/**)",
+      "Read(//**/.env)",
+      "Read(//**/.env.local)",
+      "Read(//**/.env.*.local)",
+      "Read(//**/.env.prod*)",
+      "Read(//**/.env.dev*)",
+      "Read(//**/.env.test*)",
+      "Read(//**/.env.stag*)",
+      "Read(//**/secrets/**)",
+      "Read(//**/id_rsa*)",
+      "Read(//**/id_dsa*)",
+      "Read(//**/id_ecdsa*)",
+      "Read(//**/id_ed25519*)",
+      "Read(//**/*.pem)",
+      "Read(//**/*.key)",
+      "Read(//**/*.p12)",
+      "Read(//**/*.pfx)",
+      "Read(//**/*.jks)",
+      "Read(//**/*.keystore)",
+
+      "Edit(~/.ssh/**)",
+      "Edit(~/.gnupg/**)",
+      "Edit(~/.aws/**)",
+      "Edit(~/.azure/**)",
+      "Edit(~/.config/gcloud/**)",
+      "Edit(~/.config/gh/**)",
+      "Edit(~/.kube/**)",
+      "Edit(~/.docker/config.json)",
+      "Edit(~/.git-credentials)",
+      "Edit(~/.netrc)",
+      "Edit(~/_netrc)",
+      "Edit(~/.npmrc)",
+      "Edit(~/.pypirc)",
+      "Edit(~/.gradle/gradle.properties)",
+      "Edit(~/.m2/settings.xml)",
+      "Edit(~/.m2/settings-security.xml)",
+      "Edit(~/.password-store/**)",
+      "Edit(~/.claude/.credentials.json)",
+      "Edit(~/Library/Keychains/**)",
+      "Edit(~/AppData/Roaming/Microsoft/Credentials/**)",
+      "Edit(~/AppData/Local/Microsoft/Credentials/**)",
+      "Edit(~/AppData/Roaming/Microsoft/Protect/**)",
+      "Edit(//**/.env)",
+      "Edit(//**/.env.local)",
+      "Edit(//**/.env.*.local)",
+      "Edit(//**/.env.prod*)",
+      "Edit(//**/.env.dev*)",
+      "Edit(//**/.env.test*)",
+      "Edit(//**/.env.stag*)",
+      "Edit(//**/secrets/**)",
+      "Edit(//**/id_rsa*)",
+      "Edit(//**/id_dsa*)",
+      "Edit(//**/id_ecdsa*)",
+      "Edit(//**/id_ed25519*)",
+      "Edit(//**/*.pem)",
+      "Edit(//**/*.key)",
+      "Edit(//**/*.p12)",
+      "Edit(//**/*.pfx)",
+      "Edit(//**/*.jks)",
+      "Edit(//**/*.keystore)"
     ]
   },
+  "sandbox": {
+    "enabled": true
+  },
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell|Monitor",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/templates/claude-code/hooks/block-credential-access.sh\"",
+            "statusMessage": "Checking for credential access"
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "Edit|Write",

@@ -19,7 +19,7 @@ commands, pushes, broken conventions — "most of the time" is not enough.
 
   | Layer | Enforces | Example |
   |---|---|---|
-  | Permission rule | Which tool calls are allowed, asked or denied | Deny `git push`, deny reading `.env` |
+  | Permission rule | Which tool calls are allowed, asked or denied | Deny `git commit` / `git push`, deny reading `.env` |
   | Hook | Custom checks on tool input or results | Reject edits to generated files; validate a file header |
   | Sandbox | What a command can physically reach | No network except allowed hosts |
   | CI / review gate | What may be merged or released | Tests, linters, required review |
