@@ -4,5 +4,9 @@ toolarium-common-gradle-build
 toolarium-java-coding-standards
 toolarium-java-testing
 toolarium-quarkus-health-checks
+toolarium-quarkus-build
+toolarium-quarkus-application-properties
+toolarium-quarkus-external-service-access
+toolarium-quarkus-prometheus
 toolarium-dockerfile
 toolarium-documentation

@@ -15,8 +15,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
   into `~/.claude/CLAUDE.md` and merges permission rules, locked modes and hooks into `~/.claude/settings.json`,
   keeping the user's own settings.
 - Test scripts (`test/bin/`) and GitHub workflows for tests and releases.
-- Guideline skills (`skills/`) for build, Java coding standards and testing, documentation, Dockerfile, Quarkus
-  health checks and Liquibase, loaded only when a task needs them.
+- Guideline skills (`skills/`) for build, Java coding standards and testing, documentation, Dockerfile, Liquibase
+  and Quarkus (build, application properties, service access with internal vs. external services — circuit breaker
+  only for external ones, Prometheus metrics, health checks, migrations 3.20 → 3.40 and 3.40 → 4.0), loaded only when
+  a task needs them.
 - Project types (`project-types/`): the `project-type-context` SessionStart hook adds the relevant skills of the
   project's `projectType` (gradle.properties) to the session, without changing project files.
 - Organization layer: an `agentic/` folder in the cb organization config adds rules, deny/ask rules, skills and

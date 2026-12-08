@@ -114,7 +114,7 @@ For an organization that today imports guidelines from type files (`types/<type>
 | Today | In the `agentic/` folder |
 |---|---|
 | `guidelines/<topic>/<name>.md` (organization-specific) | `skills/<org>-<name>/SKILL.md`: add front matter with `name` and a `description` stating when to use it |
-| generic guidelines already provided by layer 1 (build, coding standards, testing, documentation, Dockerfile, health checks, Liquibase) | drop them, or keep only the organization-specific additions as a separate skill |
+| generic guidelines already provided by layer 1 (build, coding standards, testing, documentation, Dockerfile, Liquibase, Quarkus build, application properties, service access, Prometheus metrics, health checks and migrations) | drop them, or keep only the organization-specific additions as a separate skill |
 | `types/<type>.md` (list of imports) | `project-types/<type>.txt` listing only the organization's skills; the base list is combined automatically |
 | skills (`skills/<name>/`) | `skills/<name>/` unchanged |
 | short, always-relevant rules (e.g. data privacy summary) | `rules.md` |

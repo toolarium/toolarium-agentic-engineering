@@ -320,13 +320,15 @@ function Update-ClaudeMd {
 # removes skills installed before that are no longer provided and never
 # overwrites a skill the user created themselves
 #########################################################################
+# compares two folders by relative file names and content; relative names come from -Name, so short (8.3) and
+# long spellings of the same folder compare equal
 function Test-SameFolder($source, $target) {
-	$sourceFiles = @(Get-ChildItem -LiteralPath $source -Recurse -File | ForEach-Object { $_.FullName.Substring($source.Length) } | Sort-Object)
-	$targetFiles = @(Get-ChildItem -LiteralPath $target -Recurse -File | ForEach-Object { $_.FullName.Substring($target.Length) } | Sort-Object)
+	$sourceFiles = @(Get-ChildItem -LiteralPath $source -Recurse -File -Name | Sort-Object)
+	$targetFiles = @(Get-ChildItem -LiteralPath $target -Recurse -File -Name | Sort-Object)
 	if (($sourceFiles -join '|') -cne ($targetFiles -join '|')) { return $false }
 	foreach ($file in $sourceFiles) {
-		$a = [IO.File]::ReadAllBytes($source + $file)
-		$b = [IO.File]::ReadAllBytes($target + $file)
+		$a = [IO.File]::ReadAllBytes((Join-Path $source $file))
+		$b = [IO.File]::ReadAllBytes((Join-Path $target $file))
 		if ($a.Length -ne $b.Length -or [Convert]::ToBase64String($a) -cne [Convert]::ToBase64String($b)) { return $false }
 	}
 	return $true
