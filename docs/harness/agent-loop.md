@@ -47,6 +47,9 @@ flowchart TD
   test output, linter findings. Provide fast, precise, machine-readable feedback.
 - **Interactive vs. unattended.** Interactively, a human can approve and redirect. Unattended (CI, scheduled
   agents), every prompt that would wait for a human must be pre-decided — allowed or denied — or the run stalls.
+  Note: the global install (see [permissions](permissions.md)) disables `auto` mode to enforce the rule that reads
+  outside the project always require explicit approval. Unattended runs must therefore pre-configure their allowed
+  actions via `allow` rules or `acceptEdits` mode rather than relying on `auto`'s classifier.
 
 ## Anti-patterns
 

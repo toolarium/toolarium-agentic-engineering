@@ -7,4 +7,8 @@ Each anti-pattern links the principles, practices and patterns that counter it.
 
 | Anti-pattern | Status | Applies to |
 |---|---|---|
-| [Done without verification](done-without-verification.md) | draft | generic |
+| [Done without verification](done-without-verification.md) | adopted | generic |
+| [Overloaded instruction file](overloaded-instruction-file.md) | adopted | generic, claude-code |
+| [Prose instead of enforcement](prose-instead-of-enforcement.md) | adopted | generic, claude-code |
+| [Relaying unchecked claims](relaying-unchecked-claims.md) | adopted | generic |
+| [Over-privileged agent](over-privileged-agent.md) | adopted | generic, claude-code |

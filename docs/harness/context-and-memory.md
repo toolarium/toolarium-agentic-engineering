@@ -55,7 +55,7 @@ needed in every session down the table.
 
 ## Anti-patterns
 
-- **The kitchen-sink instruction file** — hundreds of lines covering everything; adherence drops and nobody
+- **The [overloaded instruction file](../anti-patterns/overloaded-instruction-file.md)** — hundreds of lines covering everything; adherence drops and nobody
   maintains it.
 - **Contradictory instructions** across files — the agent picks one arbitrarily.
 - **Imports as a size fix** — splitting a file with imports organizes it but does not reduce what is loaded.

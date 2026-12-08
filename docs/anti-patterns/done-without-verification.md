@@ -1,6 +1,6 @@
 # Done without verification
 
-- **Status:** draft
+- **Status:** adopted
 - **Applies to:** generic
 - **Last verified:** 2026-12-08
 

@@ -58,6 +58,8 @@ experiments/      # Time-boxed experiments; each with goal, setup, results, conc
 Each practice in `docs/practices/` is one file `kebab-case-title.md` following the template in
 [.claude/skills/new-practice/template.md](.claude/skills/new-practice/template.md).
 Status values: `draft` | `proposed` | `adopted` | `deprecated` — only the maintainer sets `adopted`.
+`adopted` means accepted as this repository's working standard, not validated by repeated experiments.
+Effectiveness claims within an `adopted` document are still scoped to the evidence cited in that document.
 
 Principles, patterns and anti-patterns follow the same spirit: context, the idea, rationale, example.
 

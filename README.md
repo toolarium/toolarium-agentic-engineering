@@ -43,7 +43,7 @@ The content is organized in three layers:
 
 - **Layered verification gates** — lint → tests → CI → human review, each reporting back to the agent
 - **Research fan-out** — parallel read-only subagents per sub-question, merged in the main session (~2.6× faster)
-- **Writer–reviewer loop** *(draft)* — a fresh reviewer agent checks the change and returns findings; writer fixes, human decides
+- **Writer–reviewer loop** — a fresh reviewer agent checks the change and returns findings; writer fixes, human decides
 
 The installation adds these as enforced rules to your global Claude Code setup — see [user-setup/rules.md](user-setup/rules.md).
 

@@ -7,6 +7,8 @@ Generic rules for every project, installed by `cb --install agentic-engineering`
 
 - Ask questions in the chat as plain text: one question at a time, short, with a recommendation if there is one.
 - Never use multiple-choice question dialogs or bundle several questions together.
+  (Rationale: dialog-style questions fragment the conversation, bypass context, and undermine the discipline of
+  asking one focused question. This rule is enforced by the harness, not just stated in text.)
 
 ## Workflow
 

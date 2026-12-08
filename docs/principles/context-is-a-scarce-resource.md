@@ -47,7 +47,7 @@ In this repository:
 
 ## Anti-patterns
 
-- **Kitchen-sink instruction files** — everything "just in case", always loaded.
+- **[Overloaded instruction files](../anti-patterns/overloaded-instruction-file.md)** — everything "just in case", always loaded.
 - **Firehose tools** — full logs, whole files, entire API responses dumped into context.
 - **Endless sessions** — many unrelated tasks in one conversation.
 - **Critical rules in transient context** — stated once in chat, lost at compaction.

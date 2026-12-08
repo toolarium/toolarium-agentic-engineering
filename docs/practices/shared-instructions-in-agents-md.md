@@ -36,8 +36,8 @@ adapters) and supports principle 4 (context is a scarce resource — one lean fi
 **Evidence in this repository:** the vendor-neutral [AGENTS.md template](../../templates/generic/AGENTS.md) carries
 the same workflow, boundaries and overrides as the Claude Code template, written without tool terms; the
 [generic templates README](../../templates/generic/README.md) shows the thin-`CLAUDE.md` import. This repository
-uses the split itself: [AGENTS.md](../../AGENTS.md) holds all shared instructions (105 lines, no tool terms);
-[CLAUDE.md](../../CLAUDE.md) is 12 lines — `@AGENTS.md` plus the Claude Code skill and enforcement notes. The
+uses the split itself: [AGENTS.md](../../AGENTS.md) holds all shared instructions (115 lines, no tool terms);
+[CLAUDE.md](../../CLAUDE.md) is 13 lines — `@AGENTS.md` plus the Claude Code skill and enforcement notes. The
 override hook accepts Overrides entries in either file.
 
 ## Example
