@@ -71,6 +71,6 @@ override hook accepts Overrides entries in either file.
 
 ## Related
 
-- Principle: [Vendor-neutral core, vendor-specific adapters](../principles/vendor-neutral-core.md)
 - Template: [templates/generic/AGENTS.md](../../templates/generic/AGENTS.md)
 - [Keep the instruction file lean](keep-instruction-file-lean.md), [Context and memory](../harness/context-and-memory.md)
+- Principles: [Vendor-neutral core, vendor-specific adapters](../principles/vendor-neutral-core.md), [Context is a scarce resource](../principles/context-is-a-scarce-resource.md)

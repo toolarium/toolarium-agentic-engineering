@@ -74,6 +74,6 @@ Instruction for the agent (instruction file or skill):
 
 ## Related
 
-- Principle: [Evidence over opinion](../principles/evidence-over-opinion.md)
 - [Enforce must-hold rules in the harness](enforce-rules-in-the-harness.md) — the header hook enforces the date
 - Skill: `/new-practice` requires verification of tool-specific claims
+- Principles: [Evidence over opinion](../principles/evidence-over-opinion.md), [Vendor-neutral core, vendor-specific adapters](../principles/vendor-neutral-core.md)

@@ -58,6 +58,6 @@ In this repository:
 ## Related
 
 - [ADR 0001 — Scope and principles](../adr/0001-scope-and-principles.md)
-- Practices: [Plan → implement → verify](../practices/plan-implement-verify.md),
-  [Enforce must-hold rules in the harness](../practices/enforce-rules-in-the-harness.md)
+- Practices: [Plan → implement → verify](../practices/plan-implement-verify.md), [Enforce must-hold rules in the harness](../practices/enforce-rules-in-the-harness.md)
+- Patterns: [Layered verification gates](../patterns/layered-verification-gates.md)
 - Harness: [Permissions](../harness/permissions.md)

@@ -54,5 +54,6 @@ In this repository:
 ## Related
 
 - [ADR 0001 — Scope and principles](../adr/0001-scope-and-principles.md)
+- Practices: [Date and verify tool-specific claims](../practices/date-and-verify-tool-specific-claims.md), [Test templates in your own repo first](../practices/test-templates-in-own-repo.md)
 - [Experiments](../../experiments/), [Evals](../../evals/)
 - Skill: `/new-practice` requires evidence and verification of tool-specific claims

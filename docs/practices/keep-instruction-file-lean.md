@@ -84,3 +84,4 @@ For Claude Code: check the size and what is loaded with `/context`; `/memory` op
 - [Context and memory](../harness/context-and-memory.md)
 - [Skills](../harness/skills.md) — where procedures go
 - [Hooks](../harness/hooks.md) and [Permissions](../harness/permissions.md) — where must-hold rules go
+- Principles: [Context is a scarce resource](../principles/context-is-a-scarce-resource.md), [Enforce deterministically where possible](../principles/enforce-deterministically.md)

@@ -55,5 +55,6 @@ In this repository:
 ## Related
 
 - [ADR 0001 — Scope and principles](../adr/0001-scope-and-principles.md)
+- Practices: [Keep shared instructions in AGENTS.md](../practices/shared-instructions-in-agents-md.md), [Date and verify tool-specific claims](../practices/date-and-verify-tool-specific-claims.md)
 - Templates: [generic](../../templates/generic/), [claude-code](../../templates/claude-code/)
 - Harness: [Overview](../harness/README.md), [Tools and MCP](../harness/tools-and-mcp.md), [Skills](../harness/skills.md)

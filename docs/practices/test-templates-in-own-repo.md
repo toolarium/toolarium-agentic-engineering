@@ -75,6 +75,6 @@ assert "output is valid JSON" "isValidJson \"\$TMPDIR/out.json\""
 
 ## Related
 
-- Principle: [Dogfooding](../principles/dogfooding.md)
 - [Plan → implement → verify](plan-implement-verify.md), [Date and verify tool-specific claims](date-and-verify-tool-specific-claims.md)
 - [Templates](../../templates/claude-code/), [tests](../../test/bin/)
+- Principles: [Dogfooding](../principles/dogfooding.md), [Verification over trust](../principles/verification-over-trust.md), [Evidence over opinion](../principles/evidence-over-opinion.md)

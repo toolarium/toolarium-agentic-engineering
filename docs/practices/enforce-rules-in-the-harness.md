@@ -97,3 +97,5 @@ And in CI, a check that `gen/` matches a fresh generation — so the rule holds 
 
 - [Hooks](../harness/hooks.md), [Permissions and sandboxing](../harness/permissions.md)
 - [Keep the instruction file lean](keep-instruction-file-lean.md) — enforced rules need only one line there
+- Principles: [Enforce deterministically where possible](../principles/enforce-deterministically.md), [Verification over trust](../principles/verification-over-trust.md), [Least privilege and reversibility](../principles/least-privilege-and-reversibility.md)
+- Patterns: [Layered verification gates](../patterns/layered-verification-gates.md)

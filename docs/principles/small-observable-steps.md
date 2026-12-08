@@ -52,5 +52,5 @@ but still writable — it was corrected in the next small step instead of being 
 ## Related
 
 - [ADR 0001 — Scope and principles](../adr/0001-scope-and-principles.md)
-- Practice: [Plan → implement → verify](../practices/plan-implement-verify.md)
+- Practices: [Plan → implement → verify](../practices/plan-implement-verify.md)
 - Harness: [Agent loop](../harness/agent-loop.md)

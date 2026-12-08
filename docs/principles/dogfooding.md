@@ -51,5 +51,6 @@ Applying the practices to this repository changed them:
 ## Related
 
 - [ADR 0001 — Scope and principles](../adr/0001-scope-and-principles.md)
+- Practices: [Test templates in your own repo first](../practices/test-templates-in-own-repo.md)
 - This repository's setup: [CLAUDE.md](../../CLAUDE.md), [.claude/settings.json](../../.claude/settings.json)
 - [Templates](../../templates/claude-code/)

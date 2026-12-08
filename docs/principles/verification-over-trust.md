@@ -58,6 +58,6 @@ In this repository:
 ## Related
 
 - [ADR 0001 — Scope and principles](../adr/0001-scope-and-principles.md)
-- Practices: [Plan → implement → verify](../practices/plan-implement-verify.md),
-  [Give the agent fast, precise feedback](../practices/fast-precise-feedback.md)
+- Practices: [Plan → implement → verify](../practices/plan-implement-verify.md), [Give the agent fast, precise feedback](../practices/fast-precise-feedback.md), [Enforce must-hold rules in the harness](../practices/enforce-rules-in-the-harness.md), [Delegate noisy work to subagents](../practices/delegate-noisy-work-to-subagents.md), [Test templates in your own repo first](../practices/test-templates-in-own-repo.md)
+- Patterns: [Layered verification gates](../patterns/layered-verification-gates.md), [Research fan-out with subagents](../patterns/research-fan-out.md)
 - Harness: [Agent loop](../harness/agent-loop.md), [Hooks](../harness/hooks.md)

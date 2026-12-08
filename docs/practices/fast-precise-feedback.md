@@ -80,3 +80,5 @@ Precise vs. vague feedback:
 - [Plan → implement → verify](plan-implement-verify.md) — feedback is what makes verification possible
 - [Enforce must-hold rules in the harness](enforce-rules-in-the-harness.md) — blocks must explain themselves
 - [Agent loop](../harness/agent-loop.md), [Hooks](../harness/hooks.md)
+- Principles: [Verification over trust](../principles/verification-over-trust.md), [Context is a scarce resource](../principles/context-is-a-scarce-resource.md)
+- Patterns: [Layered verification gates](../patterns/layered-verification-gates.md)

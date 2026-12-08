@@ -81,3 +81,5 @@ The built-in `Explore` subagent covers plain code search without any setup.
 
 - [Subagents](../harness/subagents.md), [Context and memory](../harness/context-and-memory.md)
 - [Keep the instruction file lean](keep-instruction-file-lean.md) — the same principle for always-loaded context
+- Principles: [Context is a scarce resource](../principles/context-is-a-scarce-resource.md), [Verification over trust](../principles/verification-over-trust.md), [Least privilege and reversibility](../principles/least-privilege-and-reversibility.md)
+- Patterns: [Research fan-out with subagents](../patterns/research-fan-out.md)

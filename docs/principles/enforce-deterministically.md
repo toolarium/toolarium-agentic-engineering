@@ -61,5 +61,6 @@ the rule held without relying on the agent's restraint.
 ## Related
 
 - [ADR 0001 — Scope and principles](../adr/0001-scope-and-principles.md)
-- Practice: [Enforce must-hold rules in the harness, not in prose](../practices/enforce-rules-in-the-harness.md)
+- Practices: [Enforce must-hold rules in the harness](../practices/enforce-rules-in-the-harness.md), [Keep the instruction file lean](../practices/keep-instruction-file-lean.md)
+- Patterns: [Layered verification gates](../patterns/layered-verification-gates.md)
 - Harness: [Permissions and sandboxing](../harness/permissions.md), [Hooks](../harness/hooks.md)
