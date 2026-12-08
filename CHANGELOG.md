@@ -15,3 +15,5 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
   into `~/.claude/CLAUDE.md` and merges permission rules, locked modes and hooks into `~/.claude/settings.json`,
   keeping the user's own settings.
 - Test scripts (`test/bin/`) and GitHub workflows for tests and releases.
+- Project opt-out: `.toolarium-agentic-engineering` with `hooks=off` switches the hooks off for a project, only
+  together with a recorded Overrides entry; the agent may not change the file.

@@ -104,6 +104,28 @@ version, run the setup again.
 
 To remove the setup, delete the marked block from `CLAUDE.md` and restore `settings.json` from a backup.
 
+### Excluding a project
+
+The setup applies to all projects. A project can opt out of parts of it:
+
+| Part | Opt-out |
+|---|---|
+| Hooks (credential check, override check) | A file `.toolarium-agentic-engineering` in the project root with the line `hooks=off`, **and** a row for it in the Overrides table of the project's `AGENTS.md` or `CLAUDE.md` — without the row the hooks stay active. Only a human can create or change the file: the agent is denied editing it, also through the shell. |
+| Rules text (imported via `~/.claude/CLAUDE.md`) | Not yet verified: Claude Code's `claudeMdExcludes` setting in the project's `.claude/settings.local.json`, listing the absolute path of your user `CLAUDE.md` (e.g. `"claudeMdExcludes": ["C:/Users/<you>/.claude/CLAUDE.md"]`). This also hides your own notes in that file. Check the result with `/memory`. |
+| Deny rules and locked modes | Not per project, by design: a deny in user settings can't be lifted by a project. The only way is starting Claude Code with `--setting-sources project,local`, which skips **all** user settings for that session. |
+
+Example `.toolarium-agentic-engineering`:
+
+```
+hooks=off
+```
+
+and the matching Overrides row:
+
+```markdown
+| 2026-12-08 | toolarium-agentic-engineering hooks | off via .toolarium-agentic-engineering | <reason> | <name> |
+```
+
 ## Contents
 
 | Directory | What it contains |
