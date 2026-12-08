@@ -64,7 +64,7 @@ A lean instruction file section:
 - Build: `./gradlew build` · Test: `./gradlew test` · Single test: `./gradlew test --tests <Class>`
 
 ## Conventions
-- Scripts are Bash only, see docs/conventions/bash-scripts.md.
+- Scripts follow docs/conventions/bash-scripts.md.
 - Generated code in `gen/` is never edited by hand (enforced by a hook).
 ```
 

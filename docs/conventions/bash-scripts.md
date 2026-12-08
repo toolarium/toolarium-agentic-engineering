@@ -1,11 +1,14 @@
 # Bash script conventions
 
-All scripts and hooks in this repository are Bash scripts (`.sh`) and follow the toolarium script style.
-No Python, no Node.
+Scripts and hooks in this repository are Bash scripts (`.sh`) and follow the toolarium script style. Entry points
+that must run from the Windows command prompt additionally get a `.bat` (common-build standard); where batch is not
+enough, the `.bat` calls a PowerShell script (`.ps1`) — PowerShell is only ever called through a `.bat` wrapper
+(e.g. `bin/agentic-setup.bat`). No Python, no Node.
 
 ## Platform rules
 
-- Must run on Linux, macOS and Windows (Git Bash, which Claude Code uses on Windows).
+- `.sh` scripts must run on Linux, macOS and Windows (Git Bash, which Claude Code uses on Windows).
+- Don't use `sed -i`: GNU and BSD/macOS `sed` differ; write to a temporary file and move it.
 - Use POSIX tools only (`grep`, `sed`, `awk`, `tr`, `cut`, `head`); don't assume `jq` or other extras.
 - Tolerate CRLF line endings in input files (`tr -d '\r'`).
 - Accept both Windows (`C:\…`) and POSIX paths where paths come from outside (e.g. hook input).

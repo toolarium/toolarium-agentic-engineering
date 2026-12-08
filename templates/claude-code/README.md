@@ -36,7 +36,7 @@ Starter files for a project's Claude Code setup. Copy what you need into your pr
 
 ## Hooks
 
-Bash only, no `jq`; they run in Git Bash on Windows and on Linux/macOS. Style: [Bash script conventions](../../docs/conventions/bash-scripts.md).
+Bash scripts (`.sh`), no `jq`; they run in Git Bash on Windows and on Linux/macOS. Style: [Bash script conventions](../../docs/conventions/bash-scripts.md).
 
 - **block-credential-access.sh** (`PreToolUse`, `Bash|PowerShell|Monitor`): denies shell commands that reference
   credential or key files — reading and writing. Closes the gap where Read/Edit rules only cover recognized shell
