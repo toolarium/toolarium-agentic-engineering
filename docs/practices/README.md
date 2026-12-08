@@ -1,7 +1,7 @@
 # Practices
 
 Concrete, actionable best practices — one practice per file, named `kebab-case-title.md`, following the
-practice template in [CLAUDE.md](../../CLAUDE.md#writing-a-practice).
+[practice template](../../.claude/skills/new-practice/template.md). Create new practices with `/new-practice <title>`.
 
 ## Index
 

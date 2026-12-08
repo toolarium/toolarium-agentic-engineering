@@ -54,22 +54,9 @@ experiments/      # Time-boxed experiments; each with goal, setup, results, conc
 
 ## Writing a practice
 
-Each practice in `docs/practices/` is a single Markdown file named `kebab-case-title.md` with this structure:
-
-```markdown
-# <Title>
-
-- **Status:** draft | proposed | adopted | deprecated
-- **Applies to:** generic | claude-code | agent-sdk | claude-api | <other tool>
-- **Last verified:** YYYY-MM-DD (with tool/version if tool-specific)
-
-## Context        — the situation/problem this addresses
-## Practice       — what to do, stated imperatively and concisely
-## Rationale      — why it works; link evidence (docs, experiments, evals)
-## Example        — a concrete, minimal, copy-pasteable example
-## Anti-patterns  — what goes wrong without it / common misapplications
-## Related        — links to related practices, patterns, templates
-```
+Each practice in `docs/practices/` is one file `kebab-case-title.md` following the template in
+[.claude/skills/new-practice/template.md](.claude/skills/new-practice/template.md); create it with `/new-practice <title>`.
+Status values: `draft` | `proposed` | `adopted` | `deprecated` — only the maintainer sets `adopted`.
 
 Principles, patterns and anti-patterns follow the same spirit: context, the idea, rationale, example.
 

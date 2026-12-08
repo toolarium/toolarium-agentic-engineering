@@ -137,7 +137,7 @@ problems=
 [ "$docKind" = "adr" ] && checkAdrHeader
 
 if [ -n "$problems" ]; then
-	reason="${docFile##*/}: header incomplete - $problems. See the templates in CLAUDE.md and docs/adr/README.md."
+	reason="${docFile##*/}: header incomplete - $problems. See .claude/skills/new-practice/template.md and docs/adr/README.md."
 	reason=$(printf '%s' "$reason" | sed 's/\\/\\\\/g; s/"/\\"/g')
 	printf '{"decision": "block", "reason": "%s"}\n' "$reason"
 fi
