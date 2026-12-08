@@ -9,3 +9,4 @@ Concrete, actionable best practices — one practice per file, named `kebab-case
 |---|---|---|
 | [Keep the instruction file lean](keep-instruction-file-lean.md) | adopted | generic, claude-code |
 | [Enforce must-hold rules in the harness, not in prose](enforce-rules-in-the-harness.md) | adopted | generic, claude-code |
+| [Plan → implement → verify](plan-implement-verify.md) | adopted | generic, claude-code |
