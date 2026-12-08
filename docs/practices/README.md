@@ -7,4 +7,4 @@ Concrete, actionable best practices — one practice per file, named `kebab-case
 
 | Practice | Status | Applies to |
 |---|---|---|
-| _none yet_ | | |
+| [Keep the instruction file lean](keep-instruction-file-lean.md) | adopted | generic, claude-code |
