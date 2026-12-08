@@ -14,3 +14,4 @@ Concrete, actionable best practices — one practice per file, named `kebab-case
 | [Delegate noisy work to subagents](delegate-noisy-work-to-subagents.md) | adopted | generic, claude-code |
 | [Date and verify tool-specific claims](date-and-verify-tool-specific-claims.md) | adopted | generic, claude-code |
 | [Keep shared instructions in AGENTS.md](shared-instructions-in-agents-md.md) | adopted | generic, claude-code |
+| [Test templates in your own repo first](test-templates-in-own-repo.md) | adopted | generic, claude-code |
