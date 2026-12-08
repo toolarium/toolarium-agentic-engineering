@@ -44,8 +44,8 @@ flowchart LR
 | Permissions | What is the agent allowed to do without asking? | [permissions.md](permissions.md) |
 | Sandbox | What can it physically reach, even if permissions fail? | covered in [permissions.md](permissions.md#sandboxing) |
 | Hooks | Which deterministic checks and actions run at fixed points? | [hooks.md](hooks.md) |
-| Subagents | How is work delegated and context isolated? | _planned_ |
-| Skills | How is task-specific know-how loaded on demand? | _planned_ |
+| Subagents | How is work delegated and context isolated? | [subagents.md](subagents.md) |
+| Skills | How is task-specific know-how loaded on demand? | [skills.md](skills.md) |
 
 ## Design guidelines
 

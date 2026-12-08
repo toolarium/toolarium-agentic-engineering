@@ -1,6 +1,6 @@
 # Tools and MCP
 
-- **Status:** draft
+- **Status:** adopted
 - **Applies to:** generic (with Claude Code mapping)
 - **Last verified:** 2026-12-08 (Claude Code 2.1.310)
 
@@ -21,7 +21,7 @@ server works with Claude Code, other agents and custom harnesses alike.
 | **Built-in** | Read, Edit, Bash, Grep, WebFetch | Shipped with the harness, tightly integrated with permissions and sandbox |
 | **Shell as a tool** | `git`, `npm`, `gh`, build scripts | Unlimited reach via the command line; the most powerful and the hardest to constrain |
 | **MCP servers** | Issue tracker, database, browser, docs | Added capabilities, often remote; quality and trust vary by provider |
-| **Agent-as-a-tool** | Subagents | Delegates a whole task; see [subagents](README.md#building-blocks) |
+| **Agent-as-a-tool** | Subagents | Delegates a whole task; see [subagents](subagents.md) |
 
 ## Design guidelines
 
