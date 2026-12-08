@@ -1,0 +1,28 @@
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editors / IDEs
+.idea/
+.vscode/
+*.swp
+*~
+
+# Claude Code: personal, machine-local settings (shared settings in .claude/settings.json are committed)
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Script / eval artifacts
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+evals/**/results/
+experiments/**/tmp/
+*.log

@@ -1,0 +1,97 @@
+# CLAUDE.md
+
+Guidance for Claude (and other coding agents) working in this repository.
+
+## Purpose
+
+`toolarium-agentic-engineering` is a knowledge base and toolbox for **agentic, automated software development**.
+It defines, develops and curates best practices for building software with AI agents — how to set up the
+harness, structure the work, keep agents safe and effective, and measure the results.
+
+The current focus is the Claude ecosystem (Claude Code, Claude Agent SDK, Claude API), but the repository is
+**not vendor-locked**: practices are written vendor-neutral wherever possible, and tool-specific material is
+clearly marked as such.
+
+This repository is primarily documentation plus reusable building blocks (templates, configs, hooks, skills,
+agent definitions, eval setups). It is not an application.
+
+## Core vocabulary
+
+Use these terms consistently across all content:
+
+- **Agent** — a model running in a loop, calling tools to pursue a goal.
+- **Harness** — everything around the model that makes it an agent: the loop, system prompt, tools,
+  permissions, hooks, memory, context management, sandboxing. (e.g. Claude Code is a harness.)
+- **Context engineering** — deciding what goes into the model's context window, when, and in what form
+  (CLAUDE.md, memory, retrieved files, tool results, summaries).
+- **Tool / MCP server** — a capability exposed to the agent; MCP is the open protocol for providing them.
+- **Skill** — a packaged, on-demand set of instructions/resources for a specific kind of task.
+- **Subagent** — an agent spawned by another agent with its own context, usually for delegation or isolation.
+- **Hook** — deterministic code the harness runs at defined lifecycle points (before/after tool calls, on stop, …).
+- **Guardrail** — any mechanism that constrains agent behavior (permissions, sandbox, hooks, review gates).
+- **Eval** — a repeatable test measuring whether an agent/practice actually produces the intended outcome.
+
+## Repository structure
+
+Target layout (create directories as content is added; keep this section in sync):
+
+```
+docs/
+  principles/     # Foundational, vendor-neutral principles of agentic engineering
+  practices/      # Concrete best practices (one practice per file, see template below)
+  harness/        # Harness concepts and definitions: loop, tools, permissions, hooks, memory, sandboxing
+  patterns/       # Reusable workflow patterns (plan→implement→verify, multi-agent fan-out, review loops, …)
+  anti-patterns/  # Failure modes observed in practice and how to avoid them
+  adr/            # Architecture/decision records for choices made in this repo
+templates/
+  claude-code/    # CLAUDE.md templates, settings.json, hooks, skills, agents, slash commands
+  generic/        # Vendor-neutral templates following the AGENTS.md convention (AGENTS.md, task specs, review checklists, …)
+evals/            # Eval definitions and harnesses for validating practices
+experiments/      # Time-boxed experiments; each with goal, setup, results, conclusion
+.claude/          # This repo's own Claude Code config — must follow the practices defined here (dogfooding)
+```
+
+## Writing a practice
+
+Each practice in `docs/practices/` is a single Markdown file named `kebab-case-title.md` with this structure:
+
+```markdown
+# <Title>
+
+- **Status:** draft | proposed | adopted | deprecated
+- **Applies to:** generic | claude-code | agent-sdk | claude-api | <other tool>
+- **Last verified:** YYYY-MM-DD (with tool/version if tool-specific)
+
+## Context        — the situation/problem this addresses
+## Practice       — what to do, stated imperatively and concisely
+## Rationale      — why it works; link evidence (docs, experiments, evals)
+## Example        — a concrete, minimal, copy-pasteable example
+## Anti-patterns  — what goes wrong without it / common misapplications
+## Related        — links to related practices, patterns, templates
+```
+
+Principles, patterns and anti-patterns follow the same spirit: context, the idea, rationale, example.
+
+## Content rules
+
+- **Evidence over opinion.** Back claims with a source, an experiment in `experiments/`, or an eval in `evals/`.
+  Mark unvalidated ideas as `draft`.
+- **Separate generic from vendor-specific.** State the generic principle first; put tool-specific
+  implementation in its own section or in `templates/<tool>/`.
+- **Date tool-specific claims.** Agent tooling changes fast — every tool-specific statement needs a
+  `Last verified` date. When touching a file, re-check stale claims rather than copying them forward.
+- **Don't invent features.** Verify Claude Code / SDK / API behavior against the official documentation
+  before documenting it. If uncertain, say so explicitly.
+- **Concise and actionable.** Prefer short imperative statements and examples over long prose.
+- **Small, composable artifacts.** One practice per file; templates should be usable standalone.
+- **Link, don't duplicate.** Cross-reference related content instead of repeating it.
+
+## Working conventions
+
+- Language: English. Format: GitHub-flavored Markdown. Diagrams: Mermaid.
+- Scripts and hooks must work cross-platform (the maintainer works on Windows): prefer Python or Node,
+  or provide both a POSIX shell and a PowerShell variant.
+- When adding, renaming or removing content, update the relevant index/README and links.
+- Record significant structural decisions as an ADR in `docs/adr/` (`NNNN-title.md`).
+- Keep this CLAUDE.md lean: it is loaded into every session. Move details into `docs/` and link them here.
+- Do not commit secrets, tokens or personal data in examples; use obvious placeholders.
