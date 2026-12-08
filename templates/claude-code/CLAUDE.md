@@ -26,3 +26,13 @@
 
 - Claude never commits or pushes (denied in settings); it proposes a commit message, the user commits.
 - Tests run automatically before Claude finishes (Stop hook); lint runs on every edited file.
+
+## Overrides
+
+Only a human may override a rule for this project. Claude never relaxes a rule on its own; when asked to, it
+applies the override and records it here in the same change. Rules from user or managed settings can't be lifted
+by project settings.
+
+| Date | Rule | Override | Reason | By |
+|---|---|---|---|---|
+| — | — | none | — | — |

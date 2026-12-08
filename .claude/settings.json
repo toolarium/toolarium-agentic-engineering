@@ -128,6 +128,11 @@
             "type": "command",
             "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/check-doc-header.sh\"",
             "statusMessage": "Checking doc header"
+          },
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/templates/claude-code/hooks/check-override-recorded.sh\"",
+            "statusMessage": "Checking override is recorded"
           }
         ]
       }

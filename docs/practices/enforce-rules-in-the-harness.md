@@ -31,6 +31,9 @@ commands, pushes, broken conventions — "most of the time" is not enough.
 - **Keep one line in the instruction file** naming the rule and where it is enforced — the agent then plans with it
   instead of running into it.
 - **Commit the enforcement.** Project-level rules and hooks live in the repository and are reviewed like code.
+- **Record overrides.** A human may relax a rule for a project; the agent applies it only on request and logs it
+  in the instruction file's *Overrides* table (date, rule, override, reason, who). Note: in Claude Code, project
+  settings can't lift a deny from user or managed settings — deny wins across all levels.
 
 ## Rationale
 

@@ -1,6 +1,6 @@
 # Principle 1 — Humans own intent and accountability
 
-- **Status:** draft
+- **Status:** adopted
 - **Applies to:** generic
 - **Last verified:** 2026-12-08
 
@@ -25,6 +25,9 @@ mistakes become nobody's fault and nobody's catch.
   sending anything outward. The harness enforces these points; they don't rely on the agent's restraint.
 - **Accountability doesn't transfer.** "The agent wrote it" is never an excuse; whoever accepts the work owns it —
   which means reviewing it with the same care as a colleague's work.
+- **Humans may override, and every override is recorded.** A human can relax a rule for a project; the agent never
+  does so on its own. The override is written to the project's instruction file (date, rule, override, reason,
+  who) in the same change, so it stays visible and reviewable.
 - **The agent makes decisions visible.** It reports what it did, what it verified, what it skipped and where it
   was unsure, so the human can actually take the decision.
 

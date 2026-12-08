@@ -9,6 +9,7 @@ Starter files for a project's Claude Code setup. Copy what you need into your pr
 | [CLAUDE.md](CLAUDE.md) | `CLAUDE.md` | [Keep the instruction file lean](../../docs/practices/keep-instruction-file-lean.md) |
 | [settings.json](settings.json) | `.claude/settings.json` | [Enforce must-hold rules in the harness](../../docs/practices/enforce-rules-in-the-harness.md) |
 | [hooks/block-credential-access.sh](hooks/block-credential-access.sh) | `.claude/hooks/` | [Enforce must-hold rules in the harness](../../docs/practices/enforce-rules-in-the-harness.md) |
+| [hooks/check-override-recorded.sh](hooks/check-override-recorded.sh) | `.claude/hooks/` | [Enforce must-hold rules in the harness](../../docs/practices/enforce-rules-in-the-harness.md) (record overrides) |
 | [hooks/lint-edited-file.sh](hooks/lint-edited-file.sh) | `.claude/hooks/` | [Give the agent fast, precise feedback](../../docs/practices/fast-precise-feedback.md) |
 | [hooks/stop-require-tests.sh](hooks/stop-require-tests.sh) | `.claude/hooks/` | [Plan → implement → verify](../../docs/practices/plan-implement-verify.md) |
 | [agents/researcher.md](agents/researcher.md) | `.claude/agents/` | [Delegate noisy work to subagents](../../docs/practices/delegate-noisy-work-to-subagents.md) |
@@ -40,6 +41,10 @@ Bash only, no `jq`; they run in Git Bash on Windows and on Linux/macOS. Style: [
 - **block-credential-access.sh** (`PreToolUse`, `Bash|PowerShell|Monitor`): denies shell commands that reference
   credential or key files — reading and writing. Closes the gap where Read/Edit rules only cover recognized shell
   commands and native Windows has no sandbox. Text matching: a safety net, not a security boundary.
+- **check-override-recorded.sh** (`PostToolUse`, `Edit|Write`): when `.claude/settings.json` relaxes a rule
+  compared to the last commit (deny/ask removed, allow or additional directory added, auto/bypass re-enabled,
+  sandbox off), requires a new dated row in the *Overrides* table of `CLAUDE.md`. Tightening needs no entry.
+  Expects one rule per line; needs git.
 - **lint-edited-file.sh** (`PostToolUse`, `Edit|Write`): runs `LINT_COMMAND <file>` for files with a matching
   extension; on a non-zero exit the last 30 output lines are fed back to Claude.
 - **stop-require-tests.sh** (`Stop`): runs the tests (`TEST_COMMAND`, else `cb test -q`, else `./gradlew test -q`) when the working tree has changes; on failure Claude must

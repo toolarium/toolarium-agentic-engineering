@@ -136,6 +136,11 @@
             "type": "command",
             "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/lint-edited-file.sh\"",
             "statusMessage": "Linting edited file"
+          },
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/check-override-recorded.sh\"",
+            "statusMessage": "Checking override is recorded"
           }
         ]
       }

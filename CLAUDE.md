@@ -89,3 +89,13 @@ Principles, patterns and anti-patterns follow the same spirit: context, the idea
 - Record significant structural decisions as an ADR in `docs/adr/` (`NNNN-title.md`).
 - Keep this CLAUDE.md lean: it is loaded into every session. Move details into `docs/` and link them here.
 - Do not commit secrets, tokens or personal data in examples; use obvious placeholders.
+
+## Overrides
+
+Only the maintainer may override a rule for this project. Claude never relaxes a rule on its own; when the
+maintainer asks for an override, Claude applies it and records it here in the same change. Rules from user or
+managed settings can't be lifted by project settings (deny wins across all levels).
+
+| Date | Rule | Override | Reason | By |
+|---|---|---|---|---|
+| — | — | none | — | — |
