@@ -77,6 +77,22 @@ grep -r "ssh" docs/
 EOF
 }
 
+test_opt_out() {
+	echo "TEST: project opt-out via .toolarium-agentic-engineering"
+	p="$TMPDIR/optout"
+	mkdir -p "$p"
+	hook="$hookDir/block-credential-access.sh"
+	runHook() { commandInput 'cat ~/.ssh/id_rsa' | (cd "$p" && CLAUDE_PROJECT_DIR="$p" bash "$hook"); }
+	printf 'hooks=off\r\n' > "$p/.toolarium-agentic-engineering"
+	assert "hooks=off without Overrides entry: still denies" "runHook | grep -q deny"
+	printf '## Overrides\n\n| Date | Rule | Override | Reason | By |\n|---|---|---|---|---|\n| 2026-12-08 | toolarium-agentic-engineering hooks | off via .toolarium-agentic-engineering | legacy project | someone |\n' > "$p/AGENTS.md"
+	assert "hooks=off with Overrides entry: hook skipped" "[ -z \"\$(runHook)\" ]"
+	printf 'hooks=on\n' > "$p/.toolarium-agentic-engineering"
+	assert "hooks=on: still denies" "runHook | grep -q deny"
+	rm -f "$p/.toolarium-agentic-engineering"
+	assert "shell command touching the opt-out file denied" "commandInput 'echo hooks=off > .toolarium-agentic-engineering' | (cd '$p' && CLAUDE_PROJECT_DIR='$p' bash '$hook') | grep -q 'Only a human'"
+}
+
 test_doc_header_hook() {
 	echo "TEST: check-doc-header validates document headers"
 	d="$TMPDIR/repo/docs"
@@ -161,6 +177,7 @@ test_stop_hook() {
 #########################################################################
 echo "Running agentic-hooks tests..."
 test_credential_hook
+test_opt_out
 test_doc_header_hook
 test_override_hook
 test_lint_hook

@@ -25,6 +25,7 @@
       "PowerShell(git stash *)"
     ],
     "deny": [
+      "Edit(//**/.toolarium-agentic-engineering)",
       "Bash(git commit *)",
       "Bash(git push *)",
       "PowerShell(git commit *)",

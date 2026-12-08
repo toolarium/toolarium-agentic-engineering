@@ -30,6 +30,10 @@
 # Complements the Read deny rules in settings.json, which cover the file tools
 # but only recognized shell commands, and the sandbox, which does not exist on
 # native Windows. Text matching is a safety net, not a security boundary.
+# Also denies shell commands that touch the project opt-out file
+# .toolarium-agentic-engineering: only a human may change it.
+# A project can switch the hook off with hooks=off in that file, but only if
+# the opt-out is recorded in the Overrides table of AGENTS.md or CLAUDE.md.
 # Implements docs/practices/enforce-rules-in-the-harness.md.
 # Reads the hook input JSON from stdin; requires no jq.
 
@@ -51,6 +55,19 @@ extractCommand() {
 
 
 #########################################################################
+# optedOut: true if the project set hooks=off in .toolarium-agentic-engineering
+# and recorded it in the Overrides table of AGENTS.md or CLAUDE.md
+#########################################################################
+optedOut() {
+	projectDir=$(printf '%s' "${CLAUDE_PROJECT_DIR:-$PWD}" | sed 's/\\/\//g')
+	! [ -r "$projectDir/.toolarium-agentic-engineering" ] && return 1
+	tr -d '\r' < "$projectDir/.toolarium-agentic-engineering" | grep -Eq '^[[:space:]]*hooks[[:space:]]*=[[:space:]]*off[[:space:]]*$' || return 1
+	cat "$projectDir/AGENTS.md" "$projectDir/CLAUDE.md" 2>/dev/null | tr -d '\r' \
+		| grep -Eq '^\|[[:space:]]*[0-9]{4}-[0-9]{2}-[0-9]{2}[[:space:]]*\|.*toolarium-agentic-engineering'
+}
+
+
+#########################################################################
 # referencesEnvFile: true if a .env file other than .env.example is named
 #########################################################################
 referencesEnvFile() {
@@ -61,8 +78,14 @@ referencesEnvFile() {
 #########################################################################
 # main
 #########################################################################
+optedOut && exit 0
 shellCommand=$(extractCommand "$(cat)")
 [ -z "$shellCommand" ] && exit 0
+
+if printf '%s' "$shellCommand" | grep -q '\.toolarium-agentic-engineering'; then
+	printf '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "Command touches the opt-out file .toolarium-agentic-engineering. Only a human may change it; ask the user."}}\n'
+	exit 0
+fi
 
 matchedPath=$(printf '%s' "$shellCommand" | grep -Eo "$credentialPattern" | head -n 1)
 [ -z "$matchedPath" ] && referencesEnvFile "$shellCommand" && matchedPath=".env"

@@ -11,6 +11,9 @@
 # collaboration: ask in the chat, no question dialogs
 deny AskUserQuestion
 
+# project opt-out file: only a human may change it
+deny Edit(//**/.toolarium-agentic-engineering)
+
 # version control stays with the human
 deny Bash(git commit *)
 deny Bash(git push *)

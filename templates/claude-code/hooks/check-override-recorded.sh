@@ -30,6 +30,8 @@
 # directory added; disableBypassPermissionsMode / disableAutoMode removed;
 # the sandbox switched off. Tightening a rule needs no entry.
 # Expects one rule per line in settings.json; requires git, no jq.
+# A project can switch the hook off with hooks=off in .toolarium-agentic-engineering,
+# but only if the opt-out is recorded in the Overrides table.
 # Implements docs/practices/enforce-rules-in-the-harness.md (record overrides).
 
 
@@ -40,6 +42,19 @@ extractFilePath() {
 	printf '%s' "$1" \
 		| grep -o '"file_path"[[:space:]]*:[[:space:]]*"[^"]*"' | head -n 1 \
 		| sed -E 's/^"file_path"[[:space:]]*:[[:space:]]*"(.*)"$/\1/; s/\\+/\//g'
+}
+
+
+#########################################################################
+# optedOut: true if the project set hooks=off in .toolarium-agentic-engineering
+# and recorded it in the Overrides table of AGENTS.md or CLAUDE.md
+#########################################################################
+optedOut() {
+	projectDir=$(printf '%s' "${CLAUDE_PROJECT_DIR:-$PWD}" | sed 's/\\/\//g')
+	! [ -r "$projectDir/.toolarium-agentic-engineering" ] && return 1
+	tr -d '\r' < "$projectDir/.toolarium-agentic-engineering" | grep -Eq '^[[:space:]]*hooks[[:space:]]*=[[:space:]]*off[[:space:]]*$' || return 1
+	cat "$projectDir/AGENTS.md" "$projectDir/CLAUDE.md" 2>/dev/null | tr -d '\r' \
+		| grep -Eq '^\|[[:space:]]*[0-9]{4}-[0-9]{2}-[0-9]{2}[[:space:]]*\|.*toolarium-agentic-engineering'
 }
 
 
@@ -109,6 +124,7 @@ overrideRecorded() {
 #########################################################################
 # main
 #########################################################################
+optedOut && exit 0
 settingsFile=$(extractFilePath "$(cat)")
 case "$settingsFile" in */.claude/settings.json) ;; *) exit 0 ;; esac
 ! [ -r "$settingsFile" ] && exit 0
