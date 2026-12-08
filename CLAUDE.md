@@ -43,6 +43,7 @@ docs/
   patterns/       # Reusable workflow patterns (plan→implement→verify, multi-agent fan-out, review loops, …)
   anti-patterns/  # Failure modes observed in practice and how to avoid them
   adr/            # Architecture/decision records for choices made in this repo
+  conventions/    # Conventions for this repo's own artifacts (e.g. Bash script style)
 templates/
   claude-code/    # CLAUDE.md templates, settings.json, hooks, skills, agents, slash commands
   generic/        # Vendor-neutral templates following the AGENTS.md convention (AGENTS.md, task specs, review checklists, …)
@@ -89,8 +90,12 @@ Principles, patterns and anti-patterns follow the same spirit: context, the idea
 ## Working conventions
 
 - Language: English. Format: GitHub-flavored Markdown. Diagrams: Mermaid.
-- Scripts and hooks must work cross-platform (the maintainer works on Windows): prefer Python or Node,
-  or provide both a POSIX shell and a PowerShell variant.
+- Scripts and hooks are Bash scripts (`.sh`) — no Python or Node. They must run on Linux, macOS and Windows
+  (Git Bash, which Claude Code uses on Windows): stick to POSIX tools (`grep`, `sed`, `awk`), don't assume `jq`,
+  and tolerate CRLF line endings.
+- Scripts follow the toolarium script style described in [docs/conventions/bash-scripts.md](docs/conventions/bash-scripts.md)
+  (header banner, function banners, `main`, `EOF` footer, tabs, camelCase).
+- Claude never runs `git commit` or `git push` (enforced by deny rules); the maintainer commits.
 - When adding, renaming or removing content, update the relevant index/README and links.
 - Record significant structural decisions as an ADR in `docs/adr/` (`NNNN-title.md`).
 - Keep this CLAUDE.md lean: it is loaded into every session. Move details into `docs/` and link them here.

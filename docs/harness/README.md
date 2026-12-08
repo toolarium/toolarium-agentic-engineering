@@ -39,8 +39,8 @@ flowchart LR
 | Building block | Question it answers | Document |
 |---|---|---|
 | Agent loop | How does the agent work step by step, and when does it stop? | [agent-loop.md](agent-loop.md) |
-| Context & memory | What does the model see, and what persists across sessions? | _planned_ |
-| Tools & MCP | What can the agent do? | _planned_ |
+| Context & memory | What does the model see, and what persists across sessions? | [context-and-memory.md](context-and-memory.md) |
+| Tools & MCP | What can the agent do? | [tools-and-mcp.md](tools-and-mcp.md) |
 | Permissions | What is the agent allowed to do without asking? | [permissions.md](permissions.md) |
 | Sandbox | What can it physically reach, even if permissions fail? | covered in [permissions.md](permissions.md#sandboxing) |
 | Hooks | Which deterministic checks and actions run at fixed points? | [hooks.md](hooks.md) |

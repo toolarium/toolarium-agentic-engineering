@@ -17,6 +17,7 @@ kept vendor-neutral, tool-specific material is clearly marked.
 | [docs/patterns](docs/patterns/) | Reusable workflow patterns |
 | [docs/anti-patterns](docs/anti-patterns/) | Observed failure modes and how to avoid them |
 | [docs/adr](docs/adr/) | Decision records for this repository |
+| [docs/conventions](docs/conventions/) | Conventions for this repository's own artifacts (e.g. Bash scripts) |
 | [templates/claude-code](templates/claude-code/) | Claude Code templates: CLAUDE.md, settings, hooks, skills, agents |
 | [templates/generic](templates/generic/) | Vendor-neutral templates (AGENTS.md convention) |
 | [evals](evals/) | Evals that validate practices |
