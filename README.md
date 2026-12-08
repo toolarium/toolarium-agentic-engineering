@@ -7,6 +7,46 @@ harness, structure the work, keep agents safe and effective, and measure whether
 The current focus is the Claude ecosystem (Claude Code, Claude Agent SDK, Claude API); the core content is
 kept vendor-neutral, tool-specific material is clearly marked.
 
+## What this repository defines
+
+> The human decides and is accountable. The agent works in small, checked steps.
+> Rules that must always hold are enforced by the tool, not just written down.
+
+The content is organized in three layers:
+
+**Principles** — the *why* (vendor-neutral, stable)
+
+| Principle | In short |
+|---|---|
+| Humans own intent and accountability | Set the goal, accept the result, own what ships |
+| Verification over trust | Every result must be checkable — unverified work isn't done |
+| Enforce deterministically | Use permissions, hooks and CI — not "NEVER" in caps |
+| Context is a scarce resource | Keep instruction files short; delegate noisy work to subagents |
+| Least privilege and reversibility | Only the access needed; prefer undoable actions; gate irreversible ones |
+| Small, observable steps | Work in increments that can be inspected and rolled back |
+| Evidence over opinion | Back claims with sources, experiments or evals |
+| Vendor-neutral core | Generic rules first; tool-specific details in a separate layer |
+| Dogfooding | This repository applies its own rules to itself |
+
+**Practices** — the *what* (concrete, actionable)
+
+- Keep the instruction file lean
+- Enforce must-hold rules in the tool, not in text
+- Plan → implement → verify (with human approval at the plan step)
+- Give the agent fast, precise feedback
+- Delegate noisy work to subagents
+- Date and verify every tool-specific claim
+- Keep shared instructions in AGENTS.md; import in CLAUDE.md
+- Test templates in your own repo first
+
+**Patterns** — the *how* (reusable workflows)
+
+- **Layered verification gates** — lint → tests → CI → human review, each reporting back to the agent
+- **Research fan-out** — parallel read-only subagents per sub-question, merged in the main session (~2.6× faster)
+- **Writer–reviewer loop** *(draft)* — a fresh reviewer agent checks the change and returns findings; writer fixes, human decides
+
+The installation adds these as enforced rules to your global Claude Code setup — see [user-setup/rules.md](user-setup/rules.md).
+
 ## Installation
 
 The installation sets up Claude Code for **all your projects** with the generic rules and protections of this

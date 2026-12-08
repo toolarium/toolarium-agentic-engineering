@@ -9,4 +9,4 @@ solve a recurring problem. Each pattern describes context, the pattern itself, r
 |---|---|---|
 | [Layered verification gates](layered-verification-gates.md) | adopted | generic, claude-code |
 | [Research fan-out with subagents](research-fan-out.md) | adopted | generic, claude-code |
-| [Writer–reviewer loop](writer-reviewer-loop.md) | draft | generic, claude-code |
+| [Writer–reviewer loop](writer-reviewer-loop.md) | adopted | generic, claude-code |
