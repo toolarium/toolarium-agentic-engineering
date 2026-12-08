@@ -126,6 +126,41 @@ test_invalid_json() {
 	assert "exit code non-zero" "[ $rc -ne 0 ]"
 	assert "file unchanged" "cmp -s '$c/settings.json' '$TMPDIR/orig5'"
 	assert "error message" "grep -q 'Could not merge' '$TMPDIR/err5'"
+
+	echo "TEST: settings with a wrong type are not touched"
+	for wrong in '"permissions": "x"' '"permissions": null' '"permissions": { "deny": "x" }' '"permissions": { "ask": null }' \
+			'"hooks": []' '"hooks": { "PreToolUse": "x" }'; do
+		c="$TMPDIR/claude6"
+		rm -rf "$c" && mkdir -p "$c"
+		printf '{\n  %s\n}\n' "$wrong" > "$c/settings.json"
+		cp "$c/settings.json" "$TMPDIR/orig6"
+		runSetup "$homeA" "$c" > /dev/null 2> "$TMPDIR/err6"
+		rc=$?
+		assert "$wrong: exit code non-zero and file unchanged" "[ $rc -ne 0 ] && cmp -s '$c/settings.json' '$TMPDIR/orig6' && grep -q 'Could not merge' '$TMPDIR/err6'"
+	done
+}
+
+test_empty_rule_list() {
+	echo "TEST: a release without managed rules still completes"
+	home="$TMPDIR/home-empty"
+	createHome "$home"
+	printf '# no rules\n' > "$home/user-setup/permissions.txt"
+	c="$TMPDIR/claude8"
+	runSetup "$home" "$c" > /dev/null 2>&1
+	rc=$?
+	assert "exit code 0" "[ $rc -eq 0 ]"
+	assert "CLAUDE.md written" "[ -f '$c/CLAUDE.md' ]"
+	assert ".managed is empty" "[ ! -s '$c/toolarium-agentic-engineering.managed' ]"
+}
+
+test_claude_md_trailing_lines() {
+	echo "TEST: trailing blank lines in CLAUDE.md are kept"
+	c="$TMPDIR/claude7"
+	runSetup "$homeA" "$c" > /dev/null
+	printf '\n\n' >> "$c/CLAUDE.md"
+	cp "$c/CLAUDE.md" "$TMPDIR/orig7"
+	out=$(runSetup "$homeA" "$c")
+	assert "CLAUDE.md unchanged" "cmp -s '$c/CLAUDE.md' '$TMPDIR/orig7' && printf '%s' \"\$out\" | grep -q 'Unchanged: .*CLAUDE.md'"
 }
 
 
@@ -142,6 +177,8 @@ grep -v 'git stash' "$homeB/user-setup/permissions.txt" > "$TMPDIR/p" && mv "$TM
 test_fresh_install
 test_keep_user_settings
 test_invalid_json
+test_claude_md_trailing_lines
+test_empty_rule_list
 printResults
 
 

@@ -61,6 +61,6 @@ In this repository:
 
 - [ADR 0001 — Scope and principles](../adr/0001-scope-and-principles.md)
 - Practices: [Enforce must-hold rules in the harness](../practices/enforce-rules-in-the-harness.md), [Delegate noisy work to subagents](../practices/delegate-noisy-work-to-subagents.md)
-- Patterns: [Research fan-out with subagents](../patterns/research-fan-out.md)
+- Patterns: [Research fan-out with subagents](../patterns/research-fan-out.md), [Writer–reviewer loop](../patterns/writer-reviewer-loop.md)
 - Harness: [Permissions and sandboxing](../harness/permissions.md), [Subagents](../harness/subagents.md),
   [Tools and MCP](../harness/tools-and-mcp.md)

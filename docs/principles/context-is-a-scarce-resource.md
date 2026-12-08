@@ -56,6 +56,6 @@ In this repository:
 
 - [ADR 0001 — Scope and principles](../adr/0001-scope-and-principles.md)
 - Practices: [Keep the instruction file lean](../practices/keep-instruction-file-lean.md), [Delegate noisy work to subagents](../practices/delegate-noisy-work-to-subagents.md), [Give the agent fast, precise feedback](../practices/fast-precise-feedback.md), [Keep shared instructions in AGENTS.md](../practices/shared-instructions-in-agents-md.md)
-- Patterns: [Research fan-out with subagents](../patterns/research-fan-out.md)
+- Patterns: [Research fan-out with subagents](../patterns/research-fan-out.md), [Writer–reviewer loop](../patterns/writer-reviewer-loop.md)
 - Harness: [Context and memory](../harness/context-and-memory.md), [Skills](../harness/skills.md),
   [Subagents](../harness/subagents.md)

@@ -1,6 +1,6 @@
 # Research fan-out with subagents
 
-- **Status:** draft
+- **Status:** adopted
 - **Applies to:** generic, claude-code
 - **Last verified:** 2026-12-08 (Claude Code 2.1.310)
 

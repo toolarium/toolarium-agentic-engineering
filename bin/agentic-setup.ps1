@@ -25,6 +25,10 @@
 # only through agentic-setup.bat. Same result as the .sh version, except
 # that no hooks are registered (the hook scripts need Bash) and managed
 # hooks from an earlier run are removed.
+# Known differences to the awk parser: Windows PowerShell's ConvertFrom-Json
+# is lenient (accepts e.g. single-quoted strings) and rejects keys that
+# differ only by case; numbers and string escapes are normalized on write
+# (e.g. 1e3 -> 1000), which can cause one extra backup.
 #
 # Usage: agentic-setup.bat [--claude-dir <dir>] [--help]
 
@@ -126,6 +130,10 @@ function ConvertTo-PrettyJson($value, [int]$indent) {
 #########################################################################
 # settings helpers
 #########################################################################
+function Test-IsObject($value) {
+	return ($null -ne $value) -and ($value.GetType().FullName -eq 'System.Management.Automation.PSCustomObject')
+}
+
 function Get-Child($object, $name, $default) {
 	$property = $object.PSObject.Properties[$name]
 	if ($property) { return ,$property.Value }
@@ -166,7 +174,23 @@ function Update-Settings {
 		$text = ''
 		if (Test-Path -LiteralPath $settingsFile -PathType Leaf) { $text = Read-Text $settingsFile }
 		if ([string]::IsNullOrWhiteSpace($text)) { $root = New-Object PSObject } else { $root = $text | ConvertFrom-Json }
-		if ($null -eq $root -or $root.GetType().FullName -ne 'System.Management.Automation.PSCustomObject') { throw 'settings.json must contain a JSON object' }
+		if (-not (Test-IsObject $root)) { throw 'settings.json must contain a JSON object' }
+		$permissionsProperty = $root.PSObject.Properties['permissions']
+		if ($permissionsProperty) {
+			if (-not (Test-IsObject $permissionsProperty.Value)) { throw '"permissions" has an unexpected type' }
+			foreach ($list in @('ask', 'deny')) {
+				$listProperty = $permissionsProperty.Value.PSObject.Properties[$list]
+				if ($listProperty -and -not ($listProperty.Value -is [System.Collections.IList])) { throw "`"$list`" has an unexpected type" }
+			}
+		}
+		$hooksProperty = $root.PSObject.Properties['hooks']
+		if ($hooksProperty -and -not (Test-IsObject $hooksProperty.Value)) { throw '"hooks" has an unexpected type' }
+		if ($hooksProperty) {
+			foreach ($eventName in @('PreToolUse', 'PostToolUse')) {
+				$eventProperty = $hooksProperty.Value.PSObject.Properties[$eventName]
+				if ($eventProperty -and -not ($eventProperty.Value -is [System.Collections.IList])) { throw "`"$eventName`" has an unexpected type" }
+			}
+		}
 	} catch {
 		[Console]::Error.WriteLine("${lineHeader}Could not merge $settingsFile, nothing changed. $($_.Exception.Message)")
 		return $false
@@ -197,7 +221,9 @@ function Update-Settings {
 
 	Set-IfChanged $settingsFile ((ConvertTo-PrettyJson $root 0) + "`n")
 	$managed = @((Read-Text "$agenticHome/user-setup/permissions.txt") -split "`n" | Where-Object { $_ -notmatch '^\s*(#|$)' })
-	Write-Text $managedFile (($managed -join "`n") + "`n")
+	$managedContent = ''
+	if ($managed.Count -gt 0) { $managedContent = ($managed -join "`n") + "`n" }
+	Write-Text $managedFile $managedContent
 	return $true
 }
 
@@ -212,7 +238,9 @@ function Update-ClaudeMd {
 	if (Test-Path -LiteralPath $claudeMd -PathType Leaf) { $text = Read-Text $claudeMd }
 
 	if ($text.Contains($blockBegin)) {
-		$lines = $text.TrimEnd("`n") -split "`n"
+		$body = $text
+		if ($body.EndsWith("`n")) { $body = $body.Substring(0, $body.Length - 1) }
+		$lines = $body -split "`n"
 		$skip = $false
 		$output = foreach ($line in $lines) {
 			if ($line -ceq $blockBegin) { $line; $import; $skip = $true; continue }
@@ -230,21 +258,29 @@ function Update-ClaudeMd {
 
 
 #########################################################################
+# Write-Usage
+#########################################################################
+function Write-Usage {
+	Write-Host 'Usage: agentic-setup.bat [--claude-dir <dir>] [--help]'
+	Write-Host ''
+	Write-Host 'Installs or updates the toolarium agentic-engineering setup in the'
+	Write-Host 'Claude Code user folder (default: $CLAUDE_CONFIG_DIR or ~/.claude).'
+}
+
+
+#########################################################################
 # main
 #########################################################################
 $claudeDir = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $HOME '.claude' }
 for ($i = 0; $i -lt $args.Count; $i++) {
-	switch ($args[$i]) {
+	switch -CaseSensitive ($args[$i]) {
 		'--claude-dir' { $i++; $claudeDir = $args[$i] }
-		{ $_ -in '-h', '--help' } {
-			Write-Host 'Usage: agentic-setup.bat [--claude-dir <dir>] [--help]'
-			exit 0
-		}
-		default { [Console]::Error.WriteLine("${lineHeader}Unknown parameter: $($args[$i])"); exit 1 }
+		{ $_ -cin '-h', '--help' } { Write-Usage; exit 0 }
+		default { [Console]::Error.WriteLine("${lineHeader}Unknown parameter: $($args[$i])"); Write-Usage; exit 1 }
 	}
 }
 
-$agenticHome = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path -replace '\\', '/'
+$agenticHome = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).ProviderPath -replace '\\', '/'
 if (-not (Test-Path -LiteralPath "$agenticHome/VERSION")) { [Console]::Error.WriteLine("${lineHeader}Invalid installation folder: $agenticHome"); exit 1 }
 $agenticVersion = Get-Version "$agenticHome/VERSION"
 New-Item -ItemType Directory -Force -Path $claudeDir | Out-Null

@@ -96,4 +96,5 @@ decision.
   [Enforce must-hold rules in the harness](../practices/enforce-rules-in-the-harness.md)
 - Harness: [Hooks](../harness/hooks.md), [Agent loop](../harness/agent-loop.md)
 - Templates: [hooks](../../templates/claude-code/hooks/)
+- Patterns: [Writer–reviewer loop](writer-reviewer-loop.md) — an extra machine review before the human gate
 - Principles: [Verification over trust](../principles/verification-over-trust.md), [Enforce deterministically where possible](../principles/enforce-deterministically.md), [Humans own intent and accountability](../principles/humans-own-intent-and-accountability.md)

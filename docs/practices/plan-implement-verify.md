@@ -81,4 +81,4 @@ Verification:
 - [Permissions](../harness/permissions.md) — plan mode
 - [Enforce must-hold rules in the harness](enforce-rules-in-the-harness.md) — e.g. a `Stop` hook as verification gate
 - Principles: [Verification over trust](../principles/verification-over-trust.md), [Small, observable steps](../principles/small-observable-steps.md), [Humans own intent and accountability](../principles/humans-own-intent-and-accountability.md)
-- Patterns: [Layered verification gates](../patterns/layered-verification-gates.md)
+- Patterns: [Layered verification gates](../patterns/layered-verification-gates.md), [Writer–reviewer loop](../patterns/writer-reviewer-loop.md)

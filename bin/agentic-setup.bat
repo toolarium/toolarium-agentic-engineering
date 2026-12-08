@@ -34,6 +34,8 @@ set AGENTIC_BASH=
 if [%AGENTIC_SETUP_POWERSHELL%] equ [true] goto RUN_POWERSHELL
 if defined CB_HOME if exist "%CB_HOME%\current\git\bin\bash.exe" set "AGENTIC_BASH=%CB_HOME%\current\git\bin\bash.exe"
 if not defined AGENTIC_BASH if exist "%ProgramFiles%\Git\bin\bash.exe" set "AGENTIC_BASH=%ProgramFiles%\Git\bin\bash.exe"
+if not defined AGENTIC_BASH if defined ProgramFiles(x86) if exist "%ProgramFiles(x86)%\Git\bin\bash.exe" set "AGENTIC_BASH=%ProgramFiles(x86)%\Git\bin\bash.exe"
+if not defined AGENTIC_BASH if defined LOCALAPPDATA if exist "%LOCALAPPDATA%\Programs\Git\bin\bash.exe" set "AGENTIC_BASH=%LOCALAPPDATA%\Programs\Git\bin\bash.exe"
 if not defined AGENTIC_BASH for /f "delims=" %%i in ('where git.exe 2^>nul') do if not defined AGENTIC_BASH if exist "%%~dpi..\bin\bash.exe" set "AGENTIC_BASH=%%~dpi..\bin\bash.exe"
 if not defined AGENTIC_BASH goto RUN_POWERSHELL
 

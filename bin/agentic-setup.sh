@@ -187,6 +187,7 @@ updateSettings() {
 	rm -f "$hooksFile" "$emptySettings"
 	replaceIfChanged "$newSettings" "$settingsFile" || return 1
 	tr -d '\r' < "$agenticHome/user-setup/permissions.txt" | grep -Ev '^[[:space:]]*(#|$)' > "$managedFile"
+	return 0
 }
 
 
