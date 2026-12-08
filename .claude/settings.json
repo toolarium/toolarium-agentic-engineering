@@ -16,6 +16,7 @@
       "PowerShell(git stash *)"
     ],
     "deny": [
+      "AskUserQuestion",
       "Bash(git commit *)",
       "Bash(git push *)",
       "PowerShell(git commit *)",

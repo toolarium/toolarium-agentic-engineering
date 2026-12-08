@@ -12,3 +12,5 @@ Concrete, actionable best practices — one practice per file, named `kebab-case
 | [Plan → implement → verify](plan-implement-verify.md) | adopted | generic, claude-code |
 | [Give the agent fast, precise feedback](fast-precise-feedback.md) | adopted | generic, claude-code |
 | [Delegate noisy work to subagents](delegate-noisy-work-to-subagents.md) | adopted | generic, claude-code |
+| [Date and verify tool-specific claims](date-and-verify-tool-specific-claims.md) | adopted | generic, claude-code |
+| [Keep shared instructions in AGENTS.md](shared-instructions-in-agents-md.md) | adopted | generic, claude-code |

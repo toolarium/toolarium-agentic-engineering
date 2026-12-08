@@ -11,10 +11,13 @@
       "Bash(git diff *)",
       "Bash(git log *)",
       "Bash(git show *)",
-      "Bash(cb test *)",
-      "Bash(cb build *)",
-      "Bash(./gradlew test *)",
-      "Bash(./gradlew build *)",
+      "Bash(cb -x test -x javadoc -x htmlDependencyReport -x checkstyleMain -x checkstyleTest)",
+      "Bash(cb test -q)",
+      "Bash(cb test -q --tests *)",
+      "Bash(cb build)",
+      "Bash(./gradlew test -q)",
+      "Bash(./gradlew test -q --tests *)",
+      "Bash(./gradlew build)",
       "Bash(npx eslint *)"
     ],
     "ask": [

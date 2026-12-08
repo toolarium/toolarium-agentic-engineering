@@ -27,7 +27,7 @@ Start with [ADR 0001 – Scope and principles](docs/adr/0001-scope-and-principle
 
 ## Contributing
 
-Contributions follow the rules in [CLAUDE.md](CLAUDE.md) — they apply to humans and agents alike.
+Contributions follow the rules in [AGENTS.md](AGENTS.md) — they apply to humans and agents alike.
 In short: one topic per file, evidence over opinion, generic first and tool-specific second,
 and every tool-specific claim carries a `Last verified` date.
 

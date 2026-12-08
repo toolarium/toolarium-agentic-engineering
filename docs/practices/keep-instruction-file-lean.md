@@ -38,7 +38,8 @@ supports principle 3 (enforce deterministically where possible).
   for the few rules that must hold all session — another reason to reserve it for those
   ([context-and-memory](../harness/context-and-memory.md)).
 
-**Evidence in this repository:** this repository's [CLAUDE.md](../../CLAUDE.md) is 89 lines. The practice
+**Evidence in this repository:** this repository's instructions are [AGENTS.md](../../AGENTS.md) (105 lines,
+shared by all agents) plus a 12-line [CLAUDE.md](../../CLAUDE.md) that imports it. The practice
 template was moved into the `new-practice` skill (loaded only when a practice is created), the script style into
 [docs/conventions/bash-scripts.md](../conventions/bash-scripts.md), and the header rules are enforced by a hook
 instead of being repeated.

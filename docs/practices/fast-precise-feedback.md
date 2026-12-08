@@ -46,6 +46,8 @@ Commands in the instruction file — full and targeted, quiet by default:
 ```markdown
 ## Commands
 - Build: `./gradlew build -q`
+- Compile check only: `cb -x test -x javadoc -x htmlDependencyReport -x checkstyleMain -x checkstyleTest`
+  (toolarium common-build: skips tests, docs and reports — seconds instead of minutes)
 - All tests: `./gradlew test -q` · One test: `./gradlew test -q --tests <Class>`
 - Lint one file: `npx eslint <file>`
 ```

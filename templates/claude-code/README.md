@@ -43,7 +43,7 @@ Bash only, no `jq`; they run in Git Bash on Windows and on Linux/macOS. Style: [
   commands and native Windows has no sandbox. Text matching: a safety net, not a security boundary.
 - **check-override-recorded.sh** (`PostToolUse`, `Edit|Write`): when `.claude/settings.json` relaxes a rule
   compared to the last commit (deny/ask removed, allow or additional directory added, auto/bypass re-enabled,
-  sandbox off), requires a new dated row in the *Overrides* table of `CLAUDE.md`. Tightening needs no entry.
+  sandbox off), requires a new dated row in the *Overrides* table of `AGENTS.md` or `CLAUDE.md`. Tightening needs no entry.
   Expects one rule per line; needs git.
 - **lint-edited-file.sh** (`PostToolUse`, `Edit|Write`): runs `LINT_COMMAND <file>` for files with a matching
   extension; on a non-zero exit the last 30 output lines are fed back to Claude.

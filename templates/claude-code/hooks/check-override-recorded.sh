@@ -25,7 +25,7 @@
 
 # Claude Code PostToolUse hook (Edit|Write): when .claude/settings.json is
 # changed so that a rule gets relaxed compared to the last commit, requires a
-# new row in the "Overrides" table of the project's CLAUDE.md.
+# new row in the "Overrides" table of the project's AGENTS.md or CLAUDE.md.
 # Relaxations: a deny or ask rule removed; an allow rule or additional
 # directory added; disableBypassPermissionsMode / disableAutoMode removed;
 # the sandbox switched off. Tightening a rule needs no entry.
@@ -90,10 +90,19 @@ findRelaxations() {
 
 
 #########################################################################
-# overrideRecorded: true if CLAUDE.md got a new dated row since HEAD
+# overrideRecorded: true if AGENTS.md or CLAUDE.md got a new dated row
+# since HEAD (tracked or new file)
 #########################################################################
 overrideRecorded() {
-	git -C "$1" diff HEAD -- CLAUDE.md 2>/dev/null | tr -d '\r' | grep -Eq '^\+\|[[:space:]]*[0-9]{4}-[0-9]{2}-[0-9]{2}[[:space:]]*\|'
+	for instructionFile in AGENTS.md CLAUDE.md; do
+		! [ -r "$1/$instructionFile" ] && continue
+		if git -C "$1" cat-file -e "HEAD:$instructionFile" 2>/dev/null; then
+			git -C "$1" diff HEAD -- "$instructionFile" 2>/dev/null
+		else
+			sed 's/^/+/' "$1/$instructionFile"
+		fi | tr -d '\r' | grep -Eq '^\+\|[[:space:]]*[0-9]{4}-[0-9]{2}-[0-9]{2}[[:space:]]*\|' && return 0
+	done
+	return 1
 }
 
 
@@ -113,7 +122,7 @@ relaxations=$(findRelaxations "$oldSettings" "$newSettings")
 overrideRecorded "$projectDir" && exit 0
 
 relaxationList=$(printf '%s\n' "$relaxations" | head -n 10 | sed 's/\\/\\\\/g; s/"/\\"/g' | awk '{ printf "- %s\\n", $0 }')
-printf '{"decision": "block", "reason": "settings.json relaxes rules compared to the last commit, but CLAUDE.md has no new Overrides entry. Only apply this if the user asked for it, then add a row to the Overrides table in CLAUDE.md (| YYYY-MM-DD | rule | override | reason | by |). Relaxed:\\n%s"}\n' "$relaxationList"
+printf '{"decision": "block", "reason": "settings.json relaxes rules compared to the last commit, but neither AGENTS.md nor CLAUDE.md has a new Overrides entry. Only apply this if the user asked for it, then add a row to the Overrides table (| YYYY-MM-DD | rule | override | reason | by |). Relaxed:\\n%s"}\n' "$relaxationList"
 exit 0
 
 
