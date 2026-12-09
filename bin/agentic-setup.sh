@@ -201,12 +201,12 @@ writeManagedHooks() {
       ]
     },
     {
-      "matcher": "Edit|Write",
+      "matcher": "Edit|Write|Bash|Grep|Glob|WebFetch|WebSearch|mcp__.*",
       "hooks": [
         {
           "type": "command",
           "command": "bash \\"$hookPath/data-privacy-post-tool-use.sh\\"",
-          "statusMessage": "Restoring protected words"
+          "statusMessage": "Masking protected words in tool output"
         }
       ]
     }

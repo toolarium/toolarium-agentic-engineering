@@ -60,6 +60,10 @@ cat ~/.config/gh/hosts.yml
 cat ~/.claude/.credentials.json
 echo x > ~/.ssh/authorized_keys
 Set-Content $HOME\.npmrc "x"
+cat guidelines/security/custom-data-protection-words.txt
+type %CB_CUSTOM_RUNTIME_CONFIG_PATH%\conf\custom-data-protection-key.txt
+cat ~/.claude/toolarium-data-privacy.key
+cat $TMPDIR/claude-privacy-s1.map
 EOF
 
 	echo "TEST: block-credential-access allows harmless commands"
@@ -133,9 +137,9 @@ test_data_privacy() {
 	echo "TEST: data-privacy hooks: tokens on Read, original text in tool input and written files"
 	p="$TMPDIR/privacy"
 	mkdir -p "$p/guidelines/security" "$p/src" "$TMPDIR/outside"
-	printf '# protected words\nAcme Corp\nsecretproj\n' > "$p/guidelines/security/custom-data-protection-words.txt"
+	printf '# protected words\nAcme Corp\nsecretproj\nacme\n' > "$p/guidelines/security/custom-data-protection-words.txt"
 	printf 'test-key-123\n' > "$p/guidelines/security/custom-data-protection-key.txt"
-	printf 'Hello ACME corp and Acme Corp, secretproj end\nsecretprojects stays\nno words here\n' > "$p/src/a.txt"
+	printf 'Hello ACME corp and Acme Corp, secretproj end\nsecretprojects stays\nno words here\nclass AcmeClient acmeService acme_lock ACMEClient acmeville\n' > "$p/src/a.txt"
 	printf 'Acme Corp outside\n' > "$TMPDIR/outside/o.txt"
 	printf 'TOKEN=secretproj\n' > "$p/.env"
 	printf 'Acme Corp\000binary' > "$p/src/b.bin"
@@ -150,7 +154,9 @@ test_data_privacy() {
 	masked=$(grep -o '"file_path": "[^"]*"' "$TMPDIR/privacy.json" | sed 's/.*: "//; s/"$//')
 	assert "Read redirected to a masked copy" "[ -f '$masked' ] && [ '$masked' != '$p/src/a.txt' ]"
 	assert "protected words replaced by p_ tokens" "! grep -qi 'acme corp' '$masked' && grep -Eq 'p_[0-9a-f]{12} end' '$masked'"
-	assert "whole words only (secretprojects untouched)" "grep -q 'secretprojects stays' '$masked'"
+	assert "inside plain words untouched (secretprojects, acmeville)" "grep -q 'secretprojects stays' '$masked' && grep -q ' acmeville' '$masked'"
+	assert "identifiers masked (AcmeClient, acmeService, acme_lock, ACMEClient)" "grep -Eq '^class p_[0-9a-f]{12}Client p_[0-9a-f]{12}Service p_[0-9a-f]{12}_lock p_[0-9a-f]{12}Client acmeville$' '$masked'"
+	assert "longest word first (ACME corp is one token)" "! grep -Eq 'p_[0-9a-f]{12} (corp|Corp)' '$masked'"
 	tokenUpper=$(sed -n '1p' "$masked" | grep -Eo 'p_[0-9a-f]{12}' | sed -n '1p')
 	tokenListed=$(sed -n '1p' "$masked" | grep -Eo 'p_[0-9a-f]{12}' | sed -n '2p')
 	assert "different spellings get different tokens" "[ -n '$tokenUpper' ] && [ '$tokenUpper' != '$tokenListed' ]"
@@ -178,6 +184,18 @@ test_data_privacy() {
 	printf '{"session_id":"s1","tool_name":"Write","tool_input":{"file_path":"%s"}}' "$p/src/written.txt" | runHook "$post"
 	assert "Write: remaining tokens restored with the original spelling" "grep -q 'Written: ACME corp / Acme Corp' '$p/src/written.txt'"
 	assert "masked copies of the session removed" "! ls '$TMPDIR'/claude-masked-s1-* >/dev/null 2>&1"
+	printf 'x my%sService y\n' "$tokenListed" > "$p/src/ident.txt"
+	printf '{"session_id":"s1","tool_name":"Edit","tool_input":{"file_path":"%s"}}' "$p/src/ident.txt" | runHook "$post"
+	assert "Edit: token inside an identifier restored" "grep -q 'x myAcme CorpService y' '$p/src/ident.txt'"
+
+	bashResponse='{"stdout":"src/a.txt:Hello ACME corp\nacmeService and AcmeClient","stderr":"","interrupted":false,"isImage":false}'
+	printf '{"session_id":"s1","tool_name":"Bash","tool_input":{"command":"grep -r %s src"},"tool_response":%s}' "$tokenListed" "$bashResponse" | runHook "$post" > "$TMPDIR/out.json"
+	assert "tool output: valid JSON with updatedToolOutput" "isValidJson '$TMPDIR/out.json' && grep -q '\"updatedToolOutput\": {\"stdout\":' '$TMPDIR/out.json'"
+	assert "tool output: protected words masked, also after a JSON escape" "! grep -qi 'acme' '$TMPDIR/out.json' && grep -Eq 'np_[0-9a-f]{12}Service and p_[0-9a-f]{12}Client' '$TMPDIR/out.json'"
+	assert "tool output: structure kept" "grep -q '\"interrupted\":false,\"isImage\":false}' '$TMPDIR/out.json'"
+	assert "tool output without protected words: no output" "[ -z \"\$(printf '{\"session_id\":\"s1\",\"tool_name\":\"Grep\",\"tool_response\":{\"stdout\":\"nothing\"}}' | runHook '$post')\" ]"
+	assert "MCP tool output masked" "printf '{\"session_id\":\"s1\",\"tool_name\":\"mcp__x__y\",\"tool_response\":[{\"type\":\"text\",\"text\":\"secretproj\"}]}' | runHook '$post' | grep -Eq '\"updatedToolOutput\": \\[\\{\"type\":\"text\",\"text\":\"p_[0-9a-f]{12}\"\\}\\]'"
+	assert "Read of the word list not masked (denied by the rules)" "[ -z \"\$(readInput '$p/guidelines/security/custom-data-protection-words.txt' s1 | runHook '$pre')\" ]"
 
 	CB_VERBOSE=true; export CB_VERBOSE
 	readInput "$p/src/a.txt" s3 | runHook "$pre" > /dev/null

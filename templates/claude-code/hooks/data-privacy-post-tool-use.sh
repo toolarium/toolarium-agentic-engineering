@@ -11,10 +11,13 @@
 #########################################################################
 
 
-# Claude Code PostToolUse hook (Write|Edit, data privacy, see
-# include/data-privacy-common.sh): safety net after the pre-hook — replaces
-# any remaining token in the written file by its original text and removes
-# the session's masked temp copies.
+# Claude Code PostToolUse hook (data privacy, see include/data-privacy-common.sh):
+# - Write, Edit: safety net after the pre-hook — replaces any remaining
+#   token in the written file by its original text and removes the
+#   session's masked temp copies
+# - any other tool (Bash, Grep, Glob, WebFetch, WebSearch, MCP tools):
+#   replaces protected words in the tool output by their tokens before
+#   Claude sees it (updatedToolOutput, same structure as the original)
 # Reads the hook input JSON from stdin; requires no jq.
 
 
@@ -25,31 +28,58 @@ hookName="post-tool-use"
 
 
 #########################################################################
+# restoreWrittenFile: restores remaining tokens in the written file
+#########################################################################
+restoreWrittenFile() {
+	initPrivacy
+	[ -s "$mappingFile" ] || return 0
+	filePath=$(jsonValue file_path | sed 's/\\\\/\//g')
+	[ -n "$filePath" ] && [ -f "$filePath" ] || return 0
+
+	if grep -Eq "$tokenPattern" "$filePath"; then
+		unmaskFile "$filePath" > "$filePath.privacy.tmp"
+		if cmp -s "$filePath" "$filePath.privacy.tmp"; then
+			rm -f "$filePath.privacy.tmp"
+		else
+			mv "$filePath.privacy.tmp" "$filePath"
+			logVerbose "unmasked remaining tokens in $filePath"
+		fi
+	fi
+	rm -f "$tmpDir"/claude-masked-"$sessionId"-*
+}
+
+
+#########################################################################
+# maskOutput: replaces protected words in the tool output by tokens
+#########################################################################
+maskOutput() {
+	initPrivacy words || return 0
+	responseFile=$(mktemp)
+	maskedFile=$(mktemp)
+	printf '%s' "$hookInput" | extractJsonValue tool_response > "$responseFile"
+	if [ -s "$responseFile" ]; then
+		tokens=$(maskFile "$responseFile" "$maskedFile")
+		if [ -n "$tokens" ]; then
+			logVerbose "masked output of $toolName: $tokens"
+			printf '{"hookSpecificOutput": {"hookEventName": "PostToolUse", "updatedToolOutput": %s}}\n' "$(cat "$maskedFile")"
+		fi
+	fi
+	rm -f "$responseFile" "$maskedFile"
+}
+
+
+#########################################################################
 # main
 #########################################################################
 hookInput=$(cat)
 projectDir=$(printf '%s' "${CLAUDE_PROJECT_DIR:-$PWD}" | sed 's/\\/\//g')
 optedOut && exit 0
 toolName=$(jsonValue tool_name)
-case "$toolName" in Write|Edit) ;; *) exit 0 ;; esac
-
-sessionId=$(jsonValue session_id | tr -dc 'a-zA-Z0-9-')
-[ -z "$sessionId" ] && sessionId="default"
-mappingFile="$tmpDir/claude-privacy-$sessionId.map"
-[ -s "$mappingFile" ] || exit 0
-filePath=$(jsonValue file_path | sed 's/\\\\/\//g')
-[ -n "$filePath" ] && [ -f "$filePath" ] || exit 0
-
-if grep -Eq "$tokenPattern" "$filePath"; then
-	replaceExact "$filePath" "$mappingFile" > "$filePath.privacy.tmp"
-	if cmp -s "$filePath" "$filePath.privacy.tmp"; then
-		rm -f "$filePath.privacy.tmp"
-	else
-		mv "$filePath.privacy.tmp" "$filePath"
-		logVerbose "unmasked remaining tokens in $filePath"
-	fi
-fi
-rm -f "$tmpDir"/claude-masked-"$sessionId"-*
+case "$toolName" in
+	Write|Edit) restoreWrittenFile ;;
+	Read) ;;
+	*) maskOutput ;;
+esac
 exit 0
 
 

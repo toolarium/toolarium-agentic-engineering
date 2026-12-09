@@ -14,8 +14,9 @@
 # Claude Code PreToolUse hook (data privacy, see include/data-privacy-common.sh):
 # - Read: masks protected words with their tokens in a copy in the temp
 #   folder and lets Claude read the copy. The copy is approved only for files
-#   inside the project; outside, the user is still asked. Credential files
-#   and binary files are never masked, so the normal rules apply to them.
+#   inside the project; outside, the user is still asked. Credential files,
+#   privacy files and binary files are never masked, so the normal rules
+#   apply to them.
 # - Edit, Write, Bash, Grep: replaces tokens in the tool input by the
 #   original text before the tool runs, so edits, commands and searches work
 #   on the real files (no permission decision of its own).
@@ -28,35 +29,9 @@
 tmpDir="${TMPDIR:-/tmp}"
 claudeDir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 hookName="pre-tool-use"
-credentialPattern='(\.ssh|\.gnupg|\.aws|\.azure|\.kube|\.password-store)/|\.git-credentials|[._]netrc|\.npmrc|\.pypirc|/\.env(\.[^/]*)?$|id_(rsa|dsa|ecdsa|ed25519)|\.(pem|key|p12|pfx|jks|keystore)$|/secrets/|claude-privacy-'
+credentialPattern='(\.ssh|\.gnupg|\.aws|\.azure|\.kube|\.password-store)/|\.git-credentials|[._]netrc|\.npmrc|\.pypirc|/\.env(\.[^/]*)?$|id_(rsa|dsa|ecdsa|ed25519)|\.(pem|key|p12|pfx|jks|keystore)$|/secrets/'
+credentialPattern="$credentialPattern"'|claude-privacy-|custom-data-protection-(words|key)\.txt$'
 . "$(dirname "$0")/include/data-privacy-common.sh"
-
-
-#########################################################################
-# extractToolInput: prints the raw JSON object of tool_input from stdin
-#########################################################################
-extractToolInput() {
-	awk '
-		{ text = text $0 "\n" }
-		END {
-			start = index(text, "\"tool_input\"")
-			if (!start) exit
-			i = start + length("\"tool_input\"")
-			while (substr(text, i, 1) != "{" && i <= length(text)) i++
-			depth = 0; inString = 0
-			for (j = i; j <= length(text); j++) {
-				c = substr(text, j, 1)
-				if (inString) {
-					if (c == "\\") { j++; continue }
-					if (c == "\"") inString = 0
-					continue
-				}
-				if (c == "\"") inString = 1
-				else if (c == "{") depth++
-				else if (c == "}") { depth--; if (depth == 0) { printf "%s", substr(text, i, j - i + 1); exit } }
-			}
-		}'
-}
 
 
 #########################################################################
@@ -79,17 +54,10 @@ maskRead() {
 	printf '%s' "$filePath" | grep -Eq "$credentialPattern" && return 0
 	grep -Iq . "$filePath" 2>/dev/null || return 0
 
-	pairsFile=$(mktemp)
-	findMatches "$filePath" | while IFS= read -r text; do
-		printf '%s\t%s\n' "$text" "$(tokenFor "$text")"
-	done > "$pairsFile"
-	if ! [ -s "$pairsFile" ]; then rm -f "$pairsFile"; return 0; fi
-	awk -F'\t' '{ print $2 "\t" $1 }' "$pairsFile" | addToMap
-
 	maskedFile="$tmpDir/claude-masked-$sessionId-$(printf '%s' "$filePath" | cksum | cut -d' ' -f1)-${filePath##*/}"
-	replaceExact "$filePath" "$pairsFile" > "$maskedFile"
-	logVerbose "masked $(wc -l < "$pairsFile" | tr -d ' ') distinct text(s) in $filePath: $(cut -f2 "$pairsFile" | paste -sd' ' -)"
-	rm -f "$pairsFile"
+	tokens=$(maskFile "$filePath" "$maskedFile")
+	[ -n "$tokens" ] || return 0
+	logVerbose "masked $filePath: $tokens"
 
 	decision="ask"
 	case "$filePath" in "$projectDir"/*) decision="allow" ;; esac
@@ -106,18 +74,14 @@ maskRead() {
 # unmaskInput: replaces tokens in the tool input by the original text
 #########################################################################
 unmaskInput() {
-	toolInput=$(printf '%s' "$hookInput" | extractToolInput)
+	toolInput=$(printf '%s' "$hookInput" | extractJsonValue tool_input)
 	printf '%s' "$toolInput" | grep -Eq "$tokenPattern" || return 0
 	[ -s "$mappingFile" ] || return 0
 
-	pairsFile=$(mktemp)
-	while IFS="$(printf '\t')" read -r token text; do
-		printf '%s\t%s\n' "$token" "$(jsonEscape "$text")"
-	done < "$mappingFile" > "$pairsFile"
 	inputFile=$(mktemp)
 	printf '%s\n' "$toolInput" > "$inputFile"
-	updatedInput=$(replaceExact "$inputFile" "$pairsFile")
-	rm -f "$pairsFile" "$inputFile"
+	updatedInput=$(unmaskFile "$inputFile" json)
+	rm -f "$inputFile"
 	[ "$updatedInput" = "$toolInput" ] && return 0
 
 	logVerbose "unmasked tokens in the input of $toolName"
@@ -134,12 +98,7 @@ optedOut && exit 0
 toolName=$(jsonValue tool_name)
 case "$toolName" in Read|Edit|Write|Bash|Grep) ;; *) exit 0 ;; esac
 
-wordList=$(findPrivacyFile "$wordListName")
-[ -n "$wordList" ] || exit 0
-sessionId=$(jsonValue session_id | tr -dc 'a-zA-Z0-9-')
-[ -z "$sessionId" ] && sessionId="default"
-mappingFile="$tmpDir/claude-privacy-$sessionId.map"
-privacyKey=$(privacyKey)
+initPrivacy words || exit 0
 seedMap
 
 if [ "$toolName" = "Read" ]; then maskRead; else unmaskInput; fi

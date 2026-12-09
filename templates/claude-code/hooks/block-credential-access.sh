@@ -31,6 +31,7 @@ credentialPattern="$credentialPattern"'|\.git-credentials|(^|[/\\"'"'"' ])[._]ne
 credentialPattern="$credentialPattern"'|\.docker[/\\]+config\.json|\.gradle[/\\]+gradle\.properties|\.m2[/\\]+settings(-security)?\.xml'
 credentialPattern="$credentialPattern"'|\.claude[/\\]+\.credentials\.json|Library[/\\]+Keychains|Microsoft[/\\]+(Credentials|Protect)'
 credentialPattern="$credentialPattern"'|id_(rsa|dsa|ecdsa|ed25519)|\.(pem|p12|pfx|jks|keystore)([^A-Za-z0-9]|$)'
+credentialPattern="$credentialPattern"'|custom-data-protection-(words|key)\.txt|toolarium-data-privacy\.key|claude-privacy-'
 envPattern='(^|[^A-Za-z0-9_.-])\.env(\.[A-Za-z0-9_-]+)?([^A-Za-z0-9_.-]|$)'
 
 

@@ -15,18 +15,38 @@
 # Protected words are replaced by tokens p_<12 hex>: the first 12 hex digits
 # of SHA-256 over a secret key and the exact matched text. Tokens are
 # deterministic (same word and key, same token), valid identifiers, and keep
-# the original spelling restorable. Matching is case-insensitive and on
-# whole words only.
+# the original spelling restorable.
+# - matching ignores case; a match needs a boundary on both sides: start or
+#   end, a non-letter (digit, _, punctuation, JSON escape) or a camelCase
+#   transition, so AcmeClient, acmeService and acme_lock are caught, but not
+#   corporate for corp
+# - tokens are restored wherever they occur (they are unique)
 # - word list: custom-data-protection-words.txt, one word per line
 # - key: custom-data-protection-key.txt next to the word list (shared by the
 #   organization), else a local key generated once in the Claude folder
 # - lookup: $TMPDIR/claude-privacy-<session>.map (token<TAB>text)
-# Expects: hookInput, projectDir, tmpDir, claudeDir.
+# Expects: hookInput, projectDir, tmpDir, claudeDir, hookName.
 
 
 wordListName="custom-data-protection-words.txt"
 keyName="custom-data-protection-key.txt"
 tokenPattern='p_[0-9a-f]{12}'
+boundaryAwk='
+	function isLetter(c) { return c ~ /^[A-Za-z]$/ }
+	function isUpper(c) { return c ~ /^[A-Z]$/ }
+	function leftBoundary(line, at,   b) {
+		if (at == 1) return 1
+		b = substr(line, at - 1, 1)
+		if (!isLetter(b)) return 1
+		if (at > 2 && substr(line, at - 2, 1) == "\\" && b ~ /^[nrtbfu]$/) return 1
+		return isUpper(substr(line, at, 1)) && !isUpper(b)
+	}
+	function rightBoundary(line, at, len,   a, l) {
+		a = substr(line, at + len, 1); l = substr(line, at + len - 1, 1)
+		if (a == "" || !isLetter(a)) return 1
+		if (isUpper(a) && !isUpper(l)) return 1
+		return isUpper(a) && isUpper(l) && substr(line, at + len + 1, 1) ~ /^[a-z]$/
+	}'
 
 
 #########################################################################
@@ -35,6 +55,47 @@ tokenPattern='p_[0-9a-f]{12}'
 jsonValue() {
 	printf '%s' "$hookInput" | grep -o "\"$1\"[[:space:]]*:[[:space:]]*\"\\([^\"\\\\]\\|\\\\.\\)*\"" | head -n 1 \
 		| sed -E "s/^\"$1\"[[:space:]]*:[[:space:]]*\"(.*)\"$/\\1/"
+}
+
+
+#########################################################################
+# extractJsonValue: prints the raw JSON value (object, array, string or
+# literal) of the first top-level-or-nested key $1 in stdin
+#########################################################################
+extractJsonValue() {
+	awk -v key="\"$1\"" '
+		{ text = text $0 "\n" }
+		END {
+			start = index(text, key)
+			if (!start) exit
+			i = start + length(key)
+			while (i <= length(text) && substr(text, i, 1) ~ /[ \t\r\n:]/) i++
+			c = substr(text, i, 1)
+			if (c == "\"") {
+				for (j = i + 1; j <= length(text); j++) {
+					c = substr(text, j, 1)
+					if (c == "\\") { j++; continue }
+					if (c == "\"") { printf "%s", substr(text, i, j - i + 1); exit }
+				}
+				exit
+			}
+			if (c != "{" && c != "[") {
+				for (j = i; j <= length(text) && substr(text, j, 1) !~ /[,}\] \t\r\n]/; j++) ;
+				printf "%s", substr(text, i, j - i); exit
+			}
+			depth = 0; inString = 0
+			for (j = i; j <= length(text); j++) {
+				c = substr(text, j, 1)
+				if (inString) {
+					if (c == "\\") { j++; continue }
+					if (c == "\"") inString = 0
+					continue
+				}
+				if (c == "\"") inString = 1
+				else if (c == "{" || c == "[") depth++
+				else if (c == "}" || c == "]") { depth--; if (depth == 0) { printf "%s", substr(text, i, j - i + 1); exit } }
+			}
+		}'
 }
 
 
@@ -92,6 +153,21 @@ privacyKey() {
 
 
 #########################################################################
+# initPrivacy: sets sessionId and mappingFile; with $1=words also wordList
+# and privacyKey (returns 1 without a word list)
+#########################################################################
+initPrivacy() {
+	sessionId=$(jsonValue session_id | tr -dc 'a-zA-Z0-9-')
+	[ -z "$sessionId" ] && sessionId="default"
+	mappingFile="$tmpDir/claude-privacy-$sessionId.map"
+	[ "$1" = "words" ] || return 0
+	wordList=$(findPrivacyFile "$wordListName")
+	[ -n "$wordList" ] || return 1
+	privacyKey=$(privacyKey)
+}
+
+
+#########################################################################
 # sha256Hex: prints the SHA-256 hex digest of stdin
 #########################################################################
 sha256Hex() {
@@ -117,12 +193,11 @@ protectedWords() {
 
 #########################################################################
 # findMatches: prints every distinct text in file $1 that matches a
-# protected word case-insensitively as a whole word
+# protected word case-insensitively with boundaries on both sides
 #########################################################################
 findMatches() {
-	PRIVACY_WORDS=$(protectedWords) awk '
+	PRIVACY_WORDS=$(protectedWords) awk "$boundaryAwk"'
 		BEGIN { count = split(ENVIRON["PRIVACY_WORDS"], word, "\n"); for (i = 1; i <= count; i++) word[i] = tolower(word[i]) }
-		function isWordChar(c) { return c ~ /[A-Za-z0-9_]/ }
 		{
 			lower = tolower($0)
 			for (i = 1; i <= count; i++) {
@@ -130,10 +205,8 @@ findMatches() {
 				start = 1
 				while ((pos = index(substr(lower, start), word[i])) > 0) {
 					at = start + pos - 1
-					before = (at > 1) ? substr($0, at - 1, 1) : ""
-					after = substr($0, at + length(word[i]), 1)
-					if (!isWordChar(before) && !isWordChar(after)) seen[substr($0, at, length(word[i]))] = 1
-					start = at + length(word[i])
+					if (leftBoundary($0, at) && rightBoundary($0, at, length(word[i]))) seen[substr($0, at, length(word[i]))] = 1
+					start = at + 1
 				}
 			}
 		}
@@ -142,25 +215,23 @@ findMatches() {
 
 
 #########################################################################
-# replaceExact: replaces whole-word occurrences in file $1 (to stdout)
-# using the pairs in file $2 (search<TAB>replacement), case-sensitive
+# replaceExact: replaces occurrences in file $1 (to stdout) using the
+# pairs in file $2 (search<TAB>replacement), case-sensitive; with
+# $3=bounded only where findMatches would match, else everywhere
 #########################################################################
 replaceExact() {
-	awk -v pairsFile="$2" '
+	awk -v pairsFile="$2" -v bounded="$3" "$boundaryAwk"'
 		BEGIN { while ((getline line < pairsFile) > 0) { split(line, part, "\t"); if (part[1] != "") { n++; from[n] = part[1]; to[n] = part[2] } } }
-		function isWordChar(c) { return c ~ /[A-Za-z0-9_]/ }
 		{
 			for (i = 1; i <= n; i++) {
-				out = ""; rest = $0; previous = ""
+				out = ""; rest = $0; done = 0
 				while ((pos = index(rest, from[i])) > 0) {
-					before = (pos > 1) ? substr(rest, pos - 1, 1) : previous
-					after = substr(rest, pos + length(from[i]), 1)
-					if (!isWordChar(before) && !isWordChar(after)) {
+					line = out rest; at = length(out) + pos
+					if (bounded != "bounded" || (leftBoundary(line, at) && rightBoundary(line, at, length(from[i])))) {
 						out = out substr(rest, 1, pos - 1) to[i]
 					} else {
 						out = out substr(rest, 1, pos - 1 + length(from[i]))
 					}
-					previous = substr(rest, pos + length(from[i]) - 1, 1)
 					rest = substr(rest, pos + length(from[i]))
 				}
 				$0 = out rest
@@ -178,6 +249,39 @@ addToMap() {
 	while IFS="$(printf '\t')" read -r token text; do
 		grep -q "^$token	" "$mappingFile" || printf '%s\t%s\n' "$token" "$text" >> "$mappingFile"
 	done
+}
+
+
+#########################################################################
+# maskFile: writes file $1 with protected words replaced by tokens to $2,
+# records the tokens and prints them (nothing if there was no match)
+#########################################################################
+maskFile() {
+	pairsFile=$(mktemp)
+	findMatches "$1" | awk '{ print length($0) "\t" $0 }' | sort -rn | cut -f2- | while IFS= read -r text; do
+		printf '%s\t%s\n' "$text" "$(tokenFor "$text")"
+	done > "$pairsFile"
+	if [ -s "$pairsFile" ]; then
+		awk -F'\t' '{ print $2 "\t" $1 }' "$pairsFile" | addToMap
+		replaceExact "$1" "$pairsFile" bounded > "$2"
+		cut -f2 "$pairsFile" | paste -sd' ' -
+	fi
+	rm -f "$pairsFile"
+}
+
+
+#########################################################################
+# unmaskFile: writes file $1 with all known tokens restored to stdout;
+# with $2=json the original text is JSON-escaped
+#########################################################################
+unmaskFile() {
+	pairsFile=$(mktemp)
+	while IFS="$(printf '\t')" read -r token text; do
+		[ "$2" = "json" ] && text=$(jsonEscape "$text")
+		printf '%s\t%s\n' "$token" "$text"
+	done < "$mappingFile" > "$pairsFile"
+	replaceExact "$1" "$pairsFile"
+	rm -f "$pairsFile"
 }
 
 

@@ -115,21 +115,28 @@ changes a file:
   the project's `guidelines/security/`. Without a word list the hooks do nothing.
 - **Tokens:** `p_` plus 12 hex digits — the start of a SHA-256 over a secret key and the exact text. The same word
   always gets the same token (also across sessions), tokens are valid identifiers, and the original spelling is
-  restored. Matching ignores case and hits whole words only (`corp` does not match `corporate`).
+  restored. Matching ignores case and needs a boundary on both sides — a non-letter (space, digit, `_`, punctuation)
+  or a camelCase change — so `AcmeClient`, `acmeService`, `acme_lock` and `ACMEClient` are caught, `acmeville` is
+  not. Overlapping words are replaced longest first.
 - **Key:** `custom-data-protection-key.txt` next to the word list (shared by the organization, so all members get the
   same tokens). Without one, a local key is generated once in `~/.claude/toolarium-data-privacy.key`.
 - **Read:** Claude reads a masked copy in the temp folder — approved automatically inside the project, asked for
   outside. Credential files and binary files are never masked; the normal rules apply to them.
 - **Edit, Write, Bash, Grep:** tokens in the tool input are replaced by the original text before the tool runs, so
   edits, commands and searches work on the real files. After `Write`/`Edit`, remaining tokens in the file are
-  restored.
+  restored — also inside identifiers.
+- **Tool output:** the output of `Bash`, `Grep`, `Glob`, `WebFetch`, `WebSearch` and MCP tools is masked before Claude
+  sees it, so `grep p_… src/` searches the real words but returns tokens.
+- **Privacy files:** the word list, the key and the session lookup (`claude-privacy-*`) are denied for reading and
+  editing, also through the shell.
 - **Audit:** with `CB_VERBOSE=true`, `$TMPDIR/claude-privacy-<session>.log` lists the masked files and tokens, never
   the words.
 
-This reduces what reaches the model; it is **not a guarantee**. Not masked: the output of `Bash`, `Grep`, `Glob`,
-`WebFetch` and MCP tools, file and folder names, your own messages and `@file` mentions, `CLAUDE.md`/`AGENTS.md`,
-rules and memory, the git status in the system prompt, images and PDFs. Keep the word list in the organization
-config rather than in the project, and keep confidential data out of projects where possible.
+This reduces what reaches the model; it is **not a guarantee**. Not masked: words written together in lower case
+(`acmeservice`), file and folder names in paths, your own messages and `@file` mentions, `CLAUDE.md`/`AGENTS.md`,
+rules and memory, the git status in the system prompt, images and PDFs. Telemetry records tool output before it is
+masked. Keep the word list in the organization config rather than in the project, and keep confidential data out of
+projects where possible.
 
 ### Organizations
 
