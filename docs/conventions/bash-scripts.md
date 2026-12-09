@@ -16,7 +16,7 @@ enough, the `.bat` calls a PowerShell script (`.ps1`) — PowerShell is only eve
 ## File layout
 
 1. Shebang `#!/usr/bin/env bash`, followed by an empty line.
-2. Header banner: file name, copyright, project line and the Apache-2.0 license notice.
+2. Header banner: file name, copyright (`Copyright by <project>, all rights reserved.`) and project line — no license text.
 3. Two empty lines, then a short comment block describing purpose, inputs and outputs.
 4. One `#####` banner per function, naming the function (and optionally a short description).
 5. A `main` banner followed by the script logic.
@@ -45,21 +45,9 @@ Sections are separated by two empty lines.
 #
 # my-script.sh
 #
-# Copyright by toolarium, all rights reserved.
+# Copyright by toolarium-agentic-engineering, all rights reserved.
 #
-# This file is part of the toolarium agentic-engineering.
-#
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
+# This file is part of the toolarium-agentic-engineering.
 #
 #########################################################################
 
