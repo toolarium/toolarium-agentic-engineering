@@ -21,7 +21,8 @@
 #   transition, so AcmeClient, acmeService and acme_lock are caught, but not
 #   corporate for corp
 # - tokens are restored wherever they occur (they are unique)
-# - word list: custom-data-protection-words.txt, one word per line
+# - word lists: custom-data-protection-words.txt, one word per line; the
+#   organization's list and the project's own list are combined
 # - key: custom-data-protection-key.txt next to the word list (shared by the
 #   organization), else a local key generated once in the Claude folder
 # - lookup: $TMPDIR/claude-privacy-<session>.map (token<TAB>text)
@@ -133,7 +134,18 @@ findPrivacyFile() {
 			printf '%s' "$organizationDir/../conf/$1"; return
 		fi
 	fi
-	[ -r "$projectDir/guidelines/security/$1" ] && printf '%s' "$projectDir/guidelines/security/$1"
+	[ -r "$projectDir/conf/$1" ] && printf '%s' "$projectDir/conf/$1"
+}
+
+
+#########################################################################
+# findWordLists: prints all word lists, one path per line: the
+# organization's (as findPrivacyFile) plus the project's own
+#########################################################################
+findWordLists() {
+	organizationList=$(projectDir="" findPrivacyFile "$wordListName")
+	[ -n "$organizationList" ] && printf '%s\n' "$organizationList"
+	[ -r "$projectDir/conf/$wordListName" ] && printf '%s\n' "$projectDir/conf/$wordListName"
 }
 
 
@@ -161,8 +173,8 @@ initPrivacy() {
 	[ -z "$sessionId" ] && sessionId="default"
 	mappingFile="$tmpDir/claude-privacy-$sessionId.map"
 	[ "$1" = "words" ] || return 0
-	wordList=$(findPrivacyFile "$wordListName")
-	[ -n "$wordList" ] || return 1
+	wordLists=$(findWordLists)
+	[ -n "$wordLists" ] || return 1
 	privacyKey=$(privacyKey)
 }
 
@@ -184,10 +196,12 @@ tokenFor() {
 
 
 #########################################################################
-# protectedWords: prints the protected words, one per line
+# protectedWords: prints the protected words of all lists, one per line
 #########################################################################
 protectedWords() {
-	tr -d '\r' < "$wordList" | grep -Ev '^[[:space:]]*(#|$)' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//'
+	printf '%s\n' "$wordLists" | while IFS= read -r list; do
+		[ -n "$list" ] && tr -d '\r' < "$list"
+	done | grep -Ev '^[[:space:]]*(#|$)' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | awk '!seen[tolower($0)]++'
 }
 
 

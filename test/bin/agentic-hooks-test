@@ -60,7 +60,7 @@ cat ~/.config/gh/hosts.yml
 cat ~/.claude/.credentials.json
 echo x > ~/.ssh/authorized_keys
 Set-Content $HOME\.npmrc "x"
-cat guidelines/security/custom-data-protection-words.txt
+cat conf/custom-data-protection-words.txt
 type %CB_CUSTOM_RUNTIME_CONFIG_PATH%\conf\custom-data-protection-key.txt
 cat ~/.claude/toolarium-data-privacy.key
 cat $TMPDIR/claude-privacy-s1.map
@@ -136,9 +136,9 @@ test_project_type_context() {
 test_data_privacy() {
 	echo "TEST: data-privacy hooks: tokens on Read, original text in tool input and written files"
 	p="$TMPDIR/privacy"
-	mkdir -p "$p/guidelines/security" "$p/src" "$TMPDIR/outside"
-	printf '# protected words\nAcme Corp\nsecretproj\nacme\n' > "$p/guidelines/security/custom-data-protection-words.txt"
-	printf 'test-key-123\n' > "$p/guidelines/security/custom-data-protection-key.txt"
+	mkdir -p "$p/conf" "$p/src" "$TMPDIR/outside"
+	printf '# protected words\nAcme Corp\nsecretproj\nacme\n' > "$p/conf/custom-data-protection-words.txt"
+	printf 'test-key-123\n' > "$p/conf/custom-data-protection-key.txt"
 	printf 'Hello ACME corp and Acme Corp, secretproj end\nsecretprojects stays\nno words here\nclass AcmeClient acmeService acme_lock ACMEClient acmeville\n' > "$p/src/a.txt"
 	printf 'Acme Corp outside\n' > "$TMPDIR/outside/o.txt"
 	printf 'TOKEN=secretproj\n' > "$p/.env"
@@ -195,16 +195,25 @@ test_data_privacy() {
 	assert "tool output: structure kept" "grep -q '\"interrupted\":false,\"isImage\":false}' '$TMPDIR/out.json'"
 	assert "tool output without protected words: no output" "[ -z \"\$(printf '{\"session_id\":\"s1\",\"tool_name\":\"Grep\",\"tool_response\":{\"stdout\":\"nothing\"}}' | runHook '$post')\" ]"
 	assert "MCP tool output masked" "printf '{\"session_id\":\"s1\",\"tool_name\":\"mcp__x__y\",\"tool_response\":[{\"type\":\"text\",\"text\":\"secretproj\"}]}' | runHook '$post' | grep -Eq '\"updatedToolOutput\": \\[\\{\"type\":\"text\",\"text\":\"p_[0-9a-f]{12}\"\\}\\]'"
-	assert "Read of the word list not masked (denied by the rules)" "[ -z \"\$(readInput '$p/guidelines/security/custom-data-protection-words.txt' s1 | runHook '$pre')\" ]"
+	assert "Read of the word list not masked (denied by the rules)" "[ -z \"\$(readInput '$p/conf/custom-data-protection-words.txt' s1 | runHook '$pre')\" ]"
 
 	CB_VERBOSE=true; export CB_VERBOSE
 	readInput "$p/src/a.txt" s3 | runHook "$pre" > /dev/null
 	unset CB_VERBOSE
 	assert "verbose audit log written without the protected words" "grep -q 'masked' '$TMPDIR/claude-privacy-s3.log' && ! grep -qi 'acme\|secretproj ' '$TMPDIR/claude-privacy-s3.log'"
 
-	rm "$p/guidelines/security/custom-data-protection-key.txt"
+	rm "$p/conf/custom-data-protection-key.txt"
 	readInput "$p/src/a.txt" s4 | runHook "$pre" > /dev/null
 	assert "without organization key: local key generated once" "[ -s '$TMPDIR/claude-privacy-home/toolarium-data-privacy.key' ]"
+
+	mkdir -p "$TMPDIR/org-config/conf"
+	printf 'Globex\n' > "$TMPDIR/org-config/conf/custom-data-protection-words.txt"
+	printf 'Globex and secretproj\n' > "$p/src/c.txt"
+	CB_CUSTOM_RUNTIME_CONFIG_PATH="$TMPDIR/org-config"; export CB_CUSTOM_RUNTIME_CONFIG_PATH
+	readInput "$p/src/c.txt" s5 | runHook "$pre" > "$TMPDIR/combined.json"
+	unset CB_CUSTOM_RUNTIME_CONFIG_PATH
+	masked=$(grep -o '"file_path": "[^"]*"' "$TMPDIR/combined.json" | sed 's/.*: "//; s/"$//')
+	assert "organization and project word lists combined" "grep -Eq '^p_[0-9a-f]{12} and p_[0-9a-f]{12}$' '$masked'"
 
 	printf 'hooks=off\n' > "$p/.toolarium-agentic-engineering"
 	printf '| 2026-12-09 | toolarium-agentic-engineering hooks | off | test | someone |\n' > "$p/AGENTS.md"

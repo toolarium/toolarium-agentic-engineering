@@ -110,16 +110,30 @@ task needs it. At the start of each session, the `project-type-context` hook rea
 Protected words (e.g. customer names) are replaced by tokens before Claude sees them, and restored before a tool
 changes a file:
 
-- **Word list:** `custom-data-protection-words.txt`, one word per line (`#` for comments). Searched in
-  `$CB_CUSTOM_RUNTIME_CONFIG_PATH/conf/`, then the `conf/` folder next to the organization's `agentic/` folder, then
-  the project's `guidelines/security/`. Without a word list the hooks do nothing.
+- **Files** (all optional; without any word list the hooks do nothing):
+
+  | File | Organization (cb organization config) | Project (optional, adds words) |
+  |---|---|---|
+  | Word list | `conf/custom-data-protection-words.txt` | `<project>/conf/custom-data-protection-words.txt` |
+  | Key | `conf/custom-data-protection-key.txt` | `<project>/conf/custom-data-protection-key.txt` (only used without an organization key) |
+
+  The organization's `conf/` folder is `$CB_CUSTOM_RUNTIME_CONFIG_PATH/conf/`, else the `conf/` folder next to its
+  `agentic/` folder. Word lists have one word or phrase per line; `#` starts a comment, empty lines are ignored. The
+  organization's and the project's word lists are combined. Both levels are protected the same way (see Privacy
+  files below).
+
+  ```
+  # conf/custom-data-protection-words.txt
+  Acme Corp
+  acme
+  ```
 - **Tokens:** `p_` plus 12 hex digits — the start of a SHA-256 over a secret key and the exact text. The same word
   always gets the same token (also across sessions), tokens are valid identifiers, and the original spelling is
   restored. Matching ignores case and needs a boundary on both sides — a non-letter (space, digit, `_`, punctuation)
   or a camelCase change — so `AcmeClient`, `acmeService`, `acme_lock` and `ACMEClient` are caught, `acmeville` is
   not. Overlapping words are replaced longest first.
-- **Key:** `custom-data-protection-key.txt` next to the word list (shared by the organization, so all members get the
-  same tokens). Without one, a local key is generated once in `~/.claude/toolarium-data-privacy.key`.
+- **Key:** any secret text on one line. The organization's key gives all members and projects the same tokens. Without
+  any key file, a local key is generated once in `~/.claude/toolarium-data-privacy.key`.
 - **Read:** Claude reads a masked copy in the temp folder — approved automatically inside the project, asked for
   outside. Credential files and binary files are never masked; the normal rules apply to them.
 - **Edit, Write, Bash, Grep:** tokens in the tool input are replaced by the original text before the tool runs, so
@@ -127,8 +141,9 @@ changes a file:
   restored — also inside identifiers.
 - **Tool output:** the output of `Bash`, `Grep`, `Glob`, `WebFetch`, `WebSearch` and MCP tools is masked before Claude
   sees it, so `grep p_… src/` searches the real words but returns tokens.
-- **Privacy files:** the word list, the key and the session lookup (`claude-privacy-*`) are denied for reading and
-  editing, also through the shell.
+- **Privacy files:** word lists and keys of the organization and the project, the local key and the session lookup
+  (`claude-privacy-*`) are denied for reading and editing in any folder, also through the shell. Maintain them
+  yourself, not through Claude.
 - **Audit:** with `CB_VERBOSE=true`, `$TMPDIR/claude-privacy-<session>.log` lists the masked files and tokens, never
   the words.
 

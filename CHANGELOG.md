@@ -25,8 +25,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
   project-type lists (`--organization <dir>`, default `$CB_CUSTOM_RUNTIME_CONFIG_PATH/agentic`).
 - Organization hooks: `agentic/hooks.json` registers the organization's hooks; commands reference their scripts
   through `${AGENTIC_ORGANIZATION_DIR}`, hooks of the previous organization version are replaced.
-- Data-privacy hooks: protected words from `custom-data-protection-words.txt` (organization `conf/` or project
-  `guidelines/security/`) are replaced by deterministic tokens `p_<12 hex>` (keyed SHA-256, case-insensitive, also
+- Data-privacy hooks: protected words from `custom-data-protection-words.txt` (organization `conf/` combined with
+  the project's `conf/`) are replaced by deterministic tokens `p_<12 hex>` (keyed SHA-256, case-insensitive, also
   inside camelCase and `_` identifiers, original spelling kept) on `Read` and in the output of `Bash`, `Grep`, `Glob`,
   `WebFetch`, `WebSearch` and MCP tools, and restored in the input of `Edit`, `Write`, `Bash` and `Grep` and in
   written files. Word list, key and session lookup are denied for reading and editing. Reduces what reaches the
