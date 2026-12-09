@@ -32,7 +32,7 @@
 [ -z "$CB_LINEHEADER" ] && CB_LINEHEADER=".: "
 blockBegin="<!-- toolarium-agentic-engineering:begin (managed by agentic-setup.sh, do not edit) -->"
 blockEnd="<!-- toolarium-agentic-engineering:end -->"
-hookMarkers="hooks/block-credential-access.sh|hooks/check-override-recorded.sh|hooks/project-type-context.sh"
+hookMarkers="hooks/block-credential-access.sh|hooks/check-override-recorded.sh|hooks/project-type-context.sh|hooks/data-privacy-pre-tool-use.sh|hooks/data-privacy-post-tool-use.sh"
 timestamp=$(date '+%Y%m%d-%H%M%S')
 
 
@@ -177,6 +177,16 @@ writeManagedHooks() {
           "statusMessage": "Checking for credential access"
         }
       ]
+    },
+    {
+      "matcher": "Read|Edit|Write|Bash|Grep",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "bash \\"$hookPath/data-privacy-pre-tool-use.sh\\"",
+          "statusMessage": "Masking protected words"
+        }
+      ]
     }
   ],
   "PostToolUse": [
@@ -187,6 +197,16 @@ writeManagedHooks() {
           "type": "command",
           "command": "bash \\"$hookPath/check-override-recorded.sh\\"",
           "statusMessage": "Checking override is recorded"
+        }
+      ]
+    },
+    {
+      "matcher": "Edit|Write",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "bash \\"$hookPath/data-privacy-post-tool-use.sh\\"",
+          "statusMessage": "Restoring protected words"
         }
       ]
     }

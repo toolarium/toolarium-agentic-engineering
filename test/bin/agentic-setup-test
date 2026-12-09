@@ -86,6 +86,7 @@ test_fresh_install() {
 		assert "no hooks registered (no Bash)" "! grep -q 'block-credential-access.sh' '$c/settings.json'"
 	else
 		assert "credential hook registered" "grep -q 'home-a/templates/claude-code/hooks/block-credential-access.sh' '$c/settings.json'"
+		assert "data-privacy hooks registered" "grep -q 'hooks/data-privacy-pre-tool-use.sh' '$c/settings.json' && grep -q 'hooks/data-privacy-post-tool-use.sh' '$c/settings.json'"
 	fi
 	assert "CLAUDE.md imports the rules" "grep -q '^@.*home-a/user-setup/rules.md' '$c/CLAUDE.md'"
 	assert "version recorded" "grep -q '^version=' '$c/toolarium-agentic-engineering.properties'"

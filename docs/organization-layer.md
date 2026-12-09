@@ -25,7 +25,9 @@ agentic/
   hooks/                ← the organization's hook scripts (any name)
 ```
 
-All parts are optional.
+All parts are optional. Next to `agentic/`, the organization's `conf/` folder can hold the data-privacy files
+`custom-data-protection-words.txt` (protected words) and `custom-data-protection-key.txt` (shared token key); see
+[Data privacy](../README.md#data-privacy).
 
 - **`rules.md`** is imported into `~/.claude/CLAUDE.md` after the base rules and loaded in every session — keep it to
   the few rules that must always be present.

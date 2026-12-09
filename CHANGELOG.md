@@ -25,5 +25,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
   project-type lists (`--organization <dir>`, default `$CB_CUSTOM_RUNTIME_CONFIG_PATH/agentic`).
 - Organization hooks: `agentic/hooks.json` registers the organization's hooks; commands reference their scripts
   through `${AGENTIC_ORGANIZATION_DIR}`, hooks of the previous organization version are replaced.
+- Data-privacy hooks: protected words from `custom-data-protection-words.txt` (organization `conf/` or project
+  `guidelines/security/`) are replaced on `Read` by deterministic tokens `p_<12 hex>` (keyed SHA-256, whole words,
+  case-insensitive, original spelling kept) and restored in the input of `Edit`, `Write`, `Bash` and `Grep` and in
+  written files. Reduces what reaches the model, not a guarantee (see README, Data privacy).
 - Project opt-out: `.toolarium-agentic-engineering` with `hooks=off` switches the hooks off for a project, only
   together with a recorded Overrides entry; the agent may not change the file.

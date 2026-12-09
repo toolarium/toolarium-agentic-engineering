@@ -129,6 +129,70 @@ test_project_type_context() {
 	assert "opted out: no output" "[ -z \"\$(runHook '')\" ]"
 }
 
+test_data_privacy() {
+	echo "TEST: data-privacy hooks: tokens on Read, original text in tool input and written files"
+	p="$TMPDIR/privacy"
+	mkdir -p "$p/guidelines/security" "$p/src" "$TMPDIR/outside"
+	printf '# protected words\nAcme Corp\nsecretproj\n' > "$p/guidelines/security/custom-data-protection-words.txt"
+	printf 'test-key-123\n' > "$p/guidelines/security/custom-data-protection-key.txt"
+	printf 'Hello ACME corp and Acme Corp, secretproj end\nsecretprojects stays\nno words here\n' > "$p/src/a.txt"
+	printf 'Acme Corp outside\n' > "$TMPDIR/outside/o.txt"
+	printf 'TOKEN=secretproj\n' > "$p/.env"
+	printf 'Acme Corp\000binary' > "$p/src/b.bin"
+	pre="$hookDir/data-privacy-pre-tool-use.sh"
+	post="$hookDir/data-privacy-post-tool-use.sh"
+	readInput() { printf '{"session_id":"%s","tool_name":"Read","tool_input":{"file_path":"%s","offset":5,"limit":10}}' "$2" "$1"; }
+	runHook() { (cd "$p" && CLAUDE_PROJECT_DIR="$p" CLAUDE_CONFIG_DIR="$TMPDIR/claude-privacy-home" bash "$1"); }
+
+	readInput "$p/src/a.txt" s1 | runHook "$pre" > "$TMPDIR/privacy.json"
+	assert "Read: output is valid JSON" "isValidJson '$TMPDIR/privacy.json'"
+	assert "Read inside the project: allow" "grep -q '\"permissionDecision\": \"allow\"' '$TMPDIR/privacy.json'"
+	masked=$(grep -o '"file_path": "[^"]*"' "$TMPDIR/privacy.json" | sed 's/.*: "//; s/"$//')
+	assert "Read redirected to a masked copy" "[ -f '$masked' ] && [ '$masked' != '$p/src/a.txt' ]"
+	assert "protected words replaced by p_ tokens" "! grep -qi 'acme corp' '$masked' && grep -Eq 'p_[0-9a-f]{12} end' '$masked'"
+	assert "whole words only (secretprojects untouched)" "grep -q 'secretprojects stays' '$masked'"
+	tokenUpper=$(sed -n '1p' "$masked" | grep -Eo 'p_[0-9a-f]{12}' | sed -n '1p')
+	tokenListed=$(sed -n '1p' "$masked" | grep -Eo 'p_[0-9a-f]{12}' | sed -n '2p')
+	assert "different spellings get different tokens" "[ -n '$tokenUpper' ] && [ '$tokenUpper' != '$tokenListed' ]"
+	assert "offset and limit kept" "grep -q '\"offset\": 5' '$TMPDIR/privacy.json' && grep -q '\"limit\": 10' '$TMPDIR/privacy.json'"
+	assert "original file unchanged" "grep -q 'Hello ACME corp' '$p/src/a.txt'"
+
+	readInput "$p/src/a.txt" s2 | runHook "$pre" > "$TMPDIR/privacy2.json"
+	masked2=$(grep -o '"file_path": "[^"]*"' "$TMPDIR/privacy2.json" | sed 's/.*: "//; s/"$//')
+	assert "tokens are deterministic across sessions" "cmp -s '$masked' '$masked2'"
+
+	assert "Read outside the project: ask" "readInput '$TMPDIR/outside/o.txt' s1 | runHook '$pre' | grep -q '\"permissionDecision\": \"ask\"'"
+	assert "credential file not masked (normal rules apply)" "[ -z \"\$(readInput '$p/.env' s1 | runHook '$pre')\" ]"
+	assert "binary file not masked" "[ -z \"\$(readInput '$p/src/b.bin' s1 | runHook '$pre')\" ]"
+	assert "no word list: no output" "[ -z \"\$(readInput '$TMPDIR/outside/o.txt' s1 | (cd '$TMPDIR/outside' && CLAUDE_PROJECT_DIR='$TMPDIR/outside' CLAUDE_CONFIG_DIR='$TMPDIR/claude-none' bash '$pre'))\" ]"
+
+	printf '{"session_id":"s1","tool_name":"Edit","tool_input":{"file_path":"%s","old_string":"Hello %s and","new_string":"Hi %s and","replace_all":false}}' "$p/src/a.txt" "$tokenUpper" "$tokenUpper" | runHook "$pre" > "$TMPDIR/edit.json"
+	assert "Edit: tokens in the input replaced by the original text" "grep -q 'Hello ACME corp and' '$TMPDIR/edit.json' && grep -q 'Hi ACME corp and' '$TMPDIR/edit.json' && ! grep -q '$tokenUpper' '$TMPDIR/edit.json'"
+	assert "Edit: valid JSON, no own permission decision" "isValidJson '$TMPDIR/edit.json' && ! grep -q permissionDecision '$TMPDIR/edit.json'"
+	assert "Edit: other fields kept" "grep -q '\"replace_all\":false' '$TMPDIR/edit.json'"
+	printf '{"session_id":"s1","tool_name":"Bash","tool_input":{"command":"grep -r \\"%s\\" src"}}' "$tokenListed" | runHook "$pre" > "$TMPDIR/bash.json"
+	assert "Bash: command unmasked, quotes kept" "grep -q 'grep -r \\\\\"Acme Corp\\\\\" src' '$TMPDIR/bash.json' && isValidJson '$TMPDIR/bash.json'"
+	assert "input without tokens: no output" "[ -z \"\$(printf '{\"session_id\":\"s1\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"ls\"}}' | runHook '$pre')\" ]"
+
+	printf 'Written: %s / %s\n' "$tokenUpper" "$tokenListed" > "$p/src/written.txt"
+	printf '{"session_id":"s1","tool_name":"Write","tool_input":{"file_path":"%s"}}' "$p/src/written.txt" | runHook "$post"
+	assert "Write: remaining tokens restored with the original spelling" "grep -q 'Written: ACME corp / Acme Corp' '$p/src/written.txt'"
+	assert "masked copies of the session removed" "! ls '$TMPDIR'/claude-masked-s1-* >/dev/null 2>&1"
+
+	CB_VERBOSE=true; export CB_VERBOSE
+	readInput "$p/src/a.txt" s3 | runHook "$pre" > /dev/null
+	unset CB_VERBOSE
+	assert "verbose audit log written without the protected words" "grep -q 'masked' '$TMPDIR/claude-privacy-s3.log' && ! grep -qi 'acme\|secretproj ' '$TMPDIR/claude-privacy-s3.log'"
+
+	rm "$p/guidelines/security/custom-data-protection-key.txt"
+	readInput "$p/src/a.txt" s4 | runHook "$pre" > /dev/null
+	assert "without organization key: local key generated once" "[ -s '$TMPDIR/claude-privacy-home/toolarium-data-privacy.key' ]"
+
+	printf 'hooks=off\n' > "$p/.toolarium-agentic-engineering"
+	printf '| 2026-12-09 | toolarium-agentic-engineering hooks | off | test | someone |\n' > "$p/AGENTS.md"
+	assert "opted out: no masking" "[ -z \"\$(readInput '$p/src/a.txt' s1 | runHook '$pre')\" ]"
+}
+
 test_doc_header_hook() {
 	echo "TEST: check-doc-header validates document headers"
 	d="$TMPDIR/repo/docs"
@@ -215,6 +279,7 @@ echo "Running agentic-hooks tests..."
 test_credential_hook
 test_opt_out
 test_project_type_context
+test_data_privacy
 test_doc_header_hook
 test_override_hook
 test_lint_hook

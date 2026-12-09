@@ -93,7 +93,7 @@ version, run the setup again.
 | File in `~/.claude` | Change |
 |---|---|
 | `CLAUDE.md` | Adds a marked block that imports [user-setup/rules.md](user-setup/rules.md) (collaboration, workflow, boundaries, toolarium conventions) and the organization's `rules.md` |
-| `settings.json` | Adds the rules of [user-setup/permissions.txt](user-setup/permissions.txt) (deny `git commit`/`git push` and reading or writing credentials, ask before `git stash`) plus the organization's deny/ask rules, disables the `auto` and `bypassPermissions` modes, and registers the hooks [block-credential-access](templates/claude-code/hooks/block-credential-access.sh), [check-override-recorded](templates/claude-code/hooks/check-override-recorded.sh) and [project-type-context](templates/claude-code/hooks/project-type-context.sh) |
+| `settings.json` | Adds the rules of [user-setup/permissions.txt](user-setup/permissions.txt) (deny `git commit`/`git push` and reading or writing credentials, ask before `git stash`) plus the organization's deny/ask rules, disables the `auto` and `bypassPermissions` modes, and registers the hooks [block-credential-access](templates/claude-code/hooks/block-credential-access.sh), [check-override-recorded](templates/claude-code/hooks/check-override-recorded.sh), [project-type-context](templates/claude-code/hooks/project-type-context.sh) and the data-privacy hooks ([pre](templates/claude-code/hooks/data-privacy-pre-tool-use.sh), [post](templates/claude-code/hooks/data-privacy-post-tool-use.sh)) |
 | `skills/` | Installs the guideline skills of [skills/](skills/) and of the organization — loaded only when a task needs them |
 | `toolarium-agentic-engineering.managed`, `.skills` | The rules and skills added by the setup, so an update can remove what is no longer provided |
 | `toolarium-agentic-engineering.properties` | Installed version, folders and date |
@@ -104,6 +104,32 @@ Guidelines are [skills](skills/): only a one-line description per guideline is a
 task needs it. At the start of each session, the `project-type-context` hook reads `projectType` from the project's
 `gradle.properties` (the common-gradle-build project types) and adds the names of the relevant skills, listed in
 [project-types/](project-types/). No project file is changed.
+
+### Data privacy
+
+Protected words (e.g. customer names) are replaced by tokens before Claude sees them, and restored before a tool
+changes a file:
+
+- **Word list:** `custom-data-protection-words.txt`, one word per line (`#` for comments). Searched in
+  `$CB_CUSTOM_RUNTIME_CONFIG_PATH/conf/`, then the `conf/` folder next to the organization's `agentic/` folder, then
+  the project's `guidelines/security/`. Without a word list the hooks do nothing.
+- **Tokens:** `p_` plus 12 hex digits — the start of a SHA-256 over a secret key and the exact text. The same word
+  always gets the same token (also across sessions), tokens are valid identifiers, and the original spelling is
+  restored. Matching ignores case and hits whole words only (`corp` does not match `corporate`).
+- **Key:** `custom-data-protection-key.txt` next to the word list (shared by the organization, so all members get the
+  same tokens). Without one, a local key is generated once in `~/.claude/toolarium-data-privacy.key`.
+- **Read:** Claude reads a masked copy in the temp folder — approved automatically inside the project, asked for
+  outside. Credential files and binary files are never masked; the normal rules apply to them.
+- **Edit, Write, Bash, Grep:** tokens in the tool input are replaced by the original text before the tool runs, so
+  edits, commands and searches work on the real files. After `Write`/`Edit`, remaining tokens in the file are
+  restored.
+- **Audit:** with `CB_VERBOSE=true`, `$TMPDIR/claude-privacy-<session>.log` lists the masked files and tokens, never
+  the words.
+
+This reduces what reaches the model; it is **not a guarantee**. Not masked: the output of `Bash`, `Grep`, `Glob`,
+`WebFetch` and MCP tools, file and folder names, your own messages and `@file` mentions, `CLAUDE.md`/`AGENTS.md`,
+rules and memory, the git status in the system prompt, images and PDFs. Keep the word list in the organization
+config rather than in the project, and keep confidential data out of projects where possible.
 
 ### Organizations
 
@@ -124,7 +150,7 @@ The setup applies to all projects. A project can opt out of parts of it:
 
 | Part | Opt-out |
 |---|---|
-| Hooks (credential check, override check) | A file `.toolarium-agentic-engineering` in the project root with the line `hooks=off`, **and** a row for it in the Overrides table of the project's `AGENTS.md` or `CLAUDE.md` — without the row the hooks stay active. Only a human can create or change the file: the agent is denied editing it, also through the shell. |
+| Hooks (credential check, override check, project types, data privacy) | A file `.toolarium-agentic-engineering` in the project root with the line `hooks=off`, **and** a row for it in the Overrides table of the project's `AGENTS.md` or `CLAUDE.md` — without the row the hooks stay active. Only a human can create or change the file: the agent is denied editing it, also through the shell. |
 | Rules text (imported via `~/.claude/CLAUDE.md`) | Not yet verified: Claude Code's `claudeMdExcludes` setting in the project's `.claude/settings.local.json`, listing the absolute path of your user `CLAUDE.md` (e.g. `"claudeMdExcludes": ["C:/Users/<you>/.claude/CLAUDE.md"]`). This also hides your own notes in that file. Check the result with `/memory`. |
 | Deny rules and locked modes | Not per project, by design: a deny in user settings can't be lifted by a project. The only way is starting Claude Code with `--setting-sources project,local`, which skips **all** user settings for that session. |
 
