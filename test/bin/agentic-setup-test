@@ -57,15 +57,16 @@ EOF
 
 
 #########################################################################
-# runSetup: runs the setup of an installation folder for a Claude folder
+# runSetup: runs the setup of an installation folder for a Claude folder;
+# HOME is a test folder, so no real organization config is read
 #########################################################################
 runSetup() {
 	home="$1"; dir="$2"; shift 2
 	if [ "$IMPL" = "powershell" ]; then
 		[ "$1" = "--organization" ] && set -- --organization "$(cygpath -m "$2")"
-		powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$home/bin/agentic-setup.ps1")" --claude-dir "$(cygpath -m "$dir")" "$@"
+		HOME="$userHome" CB_CUSTOM_RUNTIME_CONFIG_PATH="$runtimeConfig" powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$home/bin/agentic-setup.ps1")" --claude-dir "$(cygpath -m "$dir")" "$@"
 	else
-		bash "$home/bin/agentic-setup.sh" --claude-dir "$dir" "$@"
+		HOME="$userHome" CB_CUSTOM_RUNTIME_CONFIG_PATH="$runtimeConfig" bash "$home/bin/agentic-setup.sh" --claude-dir "$dir" "$@"
 	fi
 }
 
@@ -210,39 +211,107 @@ test_skills() {
 }
 
 test_organization_layer() {
-	echo "TEST: organization layer (rules, permissions, skills)"
+	echo "TEST: organization layer: only deny/ask rules are installed, the rest is resolved per project"
 	org="$TMPDIR/org with space/agentic"
 	createOrganization "$org"
 	c="$TMPDIR/claude10"
 	runSetup "$homeA" "$c" --organization "$org" > /dev/null 2> "$TMPDIR/err10"
 	assert "valid JSON" "isValidJson '$c/settings.json'"
-	assert "organization rules imported (space escaped)" "grep -q '^@.*org\\\\ with\\\\ space/agentic/rules.md' '$c/CLAUDE.md'"
-	assert "base rules still imported" "grep -q 'home-a/user-setup/rules.md' '$c/CLAUDE.md'"
 	assert "organization deny rule added" "grep -q 'Bash(acme-deploy \*)' '$c/settings.json'"
 	assert "organization allow rule ignored with warning" "! grep -q 'Bash(rm -rf \*)' '$c/settings.json' && grep -q 'Ignored organization rule' '$TMPDIR/err10'"
-	assert "organization skill installed" "[ -f '$c/skills/acme-event-client/SKILL.md' ]"
-	assert "organization recorded" "grep -q '^organization=.*agentic' '$c/toolarium-agentic-engineering.properties'"
-	assert "organization hook registered with its folder" "grep -q 'org with space/agentic/hooks/privacy.sh' '$c/settings.json'"
-	assert "placeholder replaced" "! grep -q 'AGENTIC_ORGANIZATION_DIR' '$c/settings.json'"
-	assert "hook without placeholder skipped with warning" "! grep -q 'not-allowed' '$c/settings.json' && grep -q 'skipped organization hook' '$TMPDIR/err10'"
-
-	org2="$TMPDIR/org v2/agentic"
-	mkdir -p "$TMPDIR/org v2" && cp -r "$org" "$org2"
-	runSetup "$homeA" "$c" --organization "$org2" > /dev/null 2>&1
-	assert "new organization version: old hook path removed" "! grep -q 'org with space/agentic/hooks' '$c/settings.json'"
-	assert "new organization version: new hook present once" "[ \$(grep -c 'org v2/agentic/hooks/privacy.sh' '$c/settings.json') -eq 1 ]"
-	assert "valid JSON after organization update" "isValidJson '$c/settings.json'"
-
-	runSetup "$homeA" "$c" > /dev/null 2>&1
-	assert "without organization: its rule, import and skill are removed" "! grep -q 'acme-deploy' '$c/settings.json' && ! grep -q 'org.*rules.md' '$c/CLAUDE.md' && ! [ -d '$c/skills/acme-event-client' ]"
-	assert "without organization: its hooks are removed" "! grep -q 'privacy.sh' '$c/settings.json'"
-
+	assert "organization rules not imported" "! grep -q 'agentic/rules.md' '$c/CLAUDE.md' && grep -q 'home-a/user-setup/rules.md' '$c/CLAUDE.md'"
+	assert "organization skill not installed" "! [ -d '$c/skills/acme-event-client' ]"
+	assert "organization hooks not registered" "! grep -q 'privacy.sh' '$c/settings.json' && ! grep -q 'not-allowed' '$c/settings.json'"
+	assert "no organization recorded" "! grep -q '^organization=' '$c/toolarium-agentic-engineering.properties'"
 	if [ "$IMPL" != "powershell" ]; then
-		c="$TMPDIR/claude11"
-		CB_CUSTOM_RUNTIME_CONFIG_PATH="$TMPDIR/org with space" bash "$homeA/bin/agentic-setup.sh" --claude-dir "$c" > /dev/null 2>&1
-		assert "organization found via CB_CUSTOM_RUNTIME_CONFIG_PATH" "[ -f '$c/skills/acme-event-client/SKILL.md' ]"
-		assert "project-type hook registered" "grep -q 'project-type-context.sh' '$c/settings.json'"
+		assert "organization-hooks dispatcher registered for 5 events" "[ \$(count '$c/settings.json' 'hooks/organization-hooks.sh') -eq 5 ]"
 	fi
+
+	echo "TEST: deny/ask rules of all organization configs found are combined"
+	conf="$userHome/.common-build/conf"
+	mkdir -p "$conf/github.com@443_acme/1.0.0/agentic" "$conf/github.com@443_acme/2.0.0" "$conf/github.com@443_globex/1.0.0/agentic" \
+		"$conf/github.com@443_globex/1.0.0/parent/agentic" "$conf/github.com@443_stale/1.0.0/agentic"
+	cp -r "$org" "$conf/github.com@443_acme/2.0.0/agentic"
+	printf '2.0.0\n' > "$conf/github.com@443_acme/20261218.tsp"
+	printf 'deny Bash(acme-old *)\n' > "$conf/github.com@443_acme/1.0.0/agentic/permissions.txt"
+	printf 'lastCheck=2026-12-18T10\\:00\\:00.000+0000\r\nversion=1.0.0\r\n' > "$conf/github.com@443_globex/lastCheck.properties"
+	printf 'deny Bash(globex-deploy *)\nask Bash(globex-release *)\n' > "$conf/github.com@443_globex/1.0.0/agentic/permissions.txt"
+	printf 'deny Bash(general-deploy *)\n' > "$conf/github.com@443_globex/1.0.0/parent/agentic/permissions.txt"
+	printf 'deny Bash(stale-deploy *)\n' > "$conf/github.com@443_stale/1.0.0/agentic/permissions.txt"
+	mkdir -p "$TMPDIR/runtime-config/agentic"
+	printf 'deny Bash(initech-deploy *)\ndeny Bash(acme-deploy *)\n' > "$TMPDIR/runtime-config/agentic/permissions.txt"
+	mkdir -p "$TMPDIR/org with space/parent/agentic"
+	printf 'ask Bash(orgparent-release *)\n' > "$TMPDIR/org with space/parent/agentic/permissions.txt"
+	runtimeConfig="$TMPDIR/runtime-config"
+	c="$TMPDIR/claude11"
+	runSetup "$homeA" "$c" --organization "$org" > /dev/null 2>&1
+	assert "rules of the current version (newest .tsp)" "grep -q 'Bash(acme-deploy \*)' '$c/settings.json'"
+	assert "rules of an older version ignored" "! grep -q 'acme-old' '$c/settings.json'"
+	assert "rules of the current version (lastCheck.properties)" "grep -q 'Bash(globex-deploy \*)' '$c/settings.json' && grep -q 'Bash(globex-release \*)' '$c/settings.json'"
+	assert "config without a known current version ignored" "! grep -q 'stale-deploy' '$c/settings.json'"
+	assert "rules of the inherited general config (parent/agentic)" "grep -q 'Bash(general-deploy \*)' '$c/settings.json'"
+	assert "rules of the general config of --organization" "grep -q 'Bash(orgparent-release \*)' '$c/settings.json'"
+	assert "rules of CB_CUSTOM_RUNTIME_CONFIG_PATH/agentic" "grep -q 'Bash(initech-deploy \*)' '$c/settings.json'"
+	assert "a rule of two organizations is added once" "[ \$(count '$c/settings.json' '\"Bash(acme-deploy *)\"') -eq 1 ]"
+	rm -rf "$TMPDIR/org with space/parent"
+	runtimeConfig=""
+	rm -rf "$userHome/.common-build"
+	runSetup "$homeA" "$c" > /dev/null 2>&1
+	assert "organization config gone: its rules are removed" "! grep -q 'acme-deploy\|globex\|initech\|general-deploy\|orgparent' '$c/settings.json'"
+
+	echo "TEST: migration from a setup that installed the organization layer"
+	c="$TMPDIR/claude12"
+	mkdir -p "$c/skills/acme-event-client"
+	printf -- '---\nname: acme-event-client\n---\nold\n' > "$c/skills/acme-event-client/SKILL.md"
+	printf 'acme-event-client\n' > "$c/toolarium-agentic-engineering.skills"
+	printf 'version=0.3.0\nhome=%s\norganization=%s\ninstalled=x\n' "$homeA" "$org" > "$c/toolarium-agentic-engineering.properties"
+	cat > "$c/settings.json" <<EOF
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Read",
+        "hooks": [
+          { "type": "command", "command": "bash \\"$org/hooks/privacy.sh\\"" }
+        ]
+      }
+    ]
+  }
+}
+EOF
+	printf '%s\n@%s/rules.md\n%s\n' '<!-- toolarium-agentic-engineering:begin (managed by agentic-setup.sh, do not edit) -->' "$(printf '%s' "$org" | sed 's/ /\\ /g')" '<!-- toolarium-agentic-engineering:end -->' > "$c/CLAUDE.md"
+	runSetup "$homeA" "$c" > /dev/null 2>&1
+	assert "old organization hook removed" "! grep -q 'privacy.sh' '$c/settings.json' && isValidJson '$c/settings.json'"
+	assert "old organization skill removed" "! [ -d '$c/skills/acme-event-client' ]"
+	assert "old organization import removed" "! grep -q 'agentic/rules.md' '$c/CLAUDE.md'"
+	assert "organization no longer recorded" "! grep -q '^organization=' '$c/toolarium-agentic-engineering.properties'"
+}
+
+test_parent_update() {
+	echo "TEST: agentic-parent-update fetches the general config into parent/"
+	g="$TMPDIR/general-repo"
+	cfg="$TMPDIR/parent-org-config"
+	mkdir -p "$g/agentic" "$g/parent/agentic" "$cfg"
+	printf '# general\n' > "$g/agentic/rules.md"
+	printf '# nested\n' > "$g/parent/agentic/rules.md"
+	gitCommit() { (cd "$g" && git -c core.autocrlf=false add -A && git -c core.autocrlf=false -c user.name=test -c user.email=test@example.invalid commit -q -m "$1"); }
+	(cd "$g" && git init -q) && gitCommit init
+	update() { CB_CUSTOM_RUNTIME_CONFIG_PATH="$cfg" bash "$homeA/bin/agentic-parent-update.sh" "$@"; }
+
+	update "$g" > /dev/null 2>&1
+	assert "general config fetched into parent/" "grep -q general '$cfg/parent/agentic/rules.md'"
+	assert "no git metadata and no nested parent/" "! [ -d '$cfg/parent/.git' ] && ! [ -d '$cfg/parent/parent' ]"
+	printf '# changed\n' > "$g/agentic/rules.md"
+	gitCommit change
+	update "$g" > /dev/null 2>&1
+	assert "second run: general config refreshed" "grep -q changed '$cfg/parent/agentic/rules.md' && ! [ -d '$cfg/parent.old' ]"
+	update "$TMPDIR/missing-repo" > "$TMPDIR/pu.out" 2>&1
+	assert "failed fetch: exit code 0, current copy kept" "[ $? -eq 0 ] && grep -q changed '$cfg/parent/agentic/rules.md' && ! [ -d '$cfg/parent.update' ] && grep -q 'keep the current one' '$TMPDIR/pu.out'"
+	mkdir -p "$TMPDIR/parent-org-config2"
+	update "$g" "$TMPDIR/parent-org-config2" > /dev/null 2>&1
+	assert "config folder as argument" "[ -f '$TMPDIR/parent-org-config2/parent/agentic/rules.md' ]"
+	CB_CUSTOM_RUNTIME_CONFIG_PATH="" bash "$homeA/bin/agentic-parent-update.sh" "$g" > /dev/null 2> "$TMPDIR/pu.err"
+	assert "no organization config: exit code 0, reported" "[ $? -eq 0 ] && grep -q 'No organization config folder' '$TMPDIR/pu.err'"
 }
 
 test_claude_md_trailing_lines() {
@@ -262,6 +331,9 @@ test_claude_md_trailing_lines() {
 echo "Running agentic-setup tests ($IMPL)..."
 homeA="$TMPDIR/home-a"
 homeB="$TMPDIR/home-b"
+userHome="$TMPDIR/user-home"
+runtimeConfig=""
+mkdir -p "$userHome"
 createHome "$homeA"
 createHome "$homeB"
 grep -v 'git stash' "$homeB/user-setup/permissions.txt" > "$TMPDIR/p" && mv "$TMPDIR/p" "$homeB/user-setup/permissions.txt"
@@ -274,6 +346,7 @@ test_claude_md_trailing_lines
 test_empty_rule_list
 test_skills
 test_organization_layer
+[ "$IMPL" != "powershell" ] && test_parent_update
 printResults
 
 

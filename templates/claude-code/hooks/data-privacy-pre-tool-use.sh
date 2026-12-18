@@ -17,7 +17,7 @@
 #   inside the project; outside, the user is still asked. Credential files,
 #   privacy files and binary files are never masked, so the normal rules
 #   apply to them.
-# - Edit, Write, Bash, Grep: replaces tokens in the tool input by the
+# - Edit, Write, Bash, PowerShell, Monitor, Grep: replaces tokens in the tool input by the
 #   original text before the tool runs, so edits, commands and searches work
 #   on the real files (no permission decision of its own).
 # - without a word list the hook does nothing; CB_VERBOSE=true writes an
@@ -96,7 +96,7 @@ hookInput=$(cat)
 projectDir=$(printf '%s' "${CLAUDE_PROJECT_DIR:-$PWD}" | sed 's/\\/\//g')
 optedOut && exit 0
 toolName=$(jsonValue tool_name)
-case "$toolName" in Read|Edit|Write|Bash|Grep) ;; *) exit 0 ;; esac
+case "$toolName" in Read|Edit|Write|Bash|PowerShell|Monitor|Grep) ;; *) exit 0 ;; esac
 
 initPrivacy words || exit 0
 seedMap

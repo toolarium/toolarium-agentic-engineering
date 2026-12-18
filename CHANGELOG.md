@@ -21,10 +21,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
   a task needs them.
 - Project types (`project-types/`): the `project-type-context` SessionStart hook adds the relevant skills of the
   project's `projectType` (gradle.properties) to the session, without changing project files.
-- Organization layer: an `agentic/` folder in the cb organization config adds rules, deny/ask rules, skills and
-  project-type lists (`--organization <dir>`, default `$CB_CUSTOM_RUNTIME_CONFIG_PATH/agentic`).
-- Organization hooks: `agentic/hooks.json` registers the organization's hooks; commands reference their scripts
-  through `${AGENTIC_ORGANIZATION_DIR}`, hooks of the previous organization version are replaced.
+- Organization layer: an `agentic/` folder in the cb organization config adds rules, deny/ask rules, skills,
+  project-type lists and hooks. It is resolved per project at runtime (cb selects the organization config by the
+  project's git remote URL; ADR 0002): the `project-type-context` hook adds the organization's `rules.md` and lists
+  its skills, the `organization-hooks` dispatcher runs the hooks of its `hooks.json` (scripts referenced through
+  `${AGENTIC_ORGANIZATION_DIR}`). Only the deny/ask rules are installed, combined from all organization configs
+  found (`$CB_CUSTOM_RUNTIME_CONFIG_PATH`, the current version of every config in `~/.common-build/conf`,
+  `--organization <dir>`).
+- General config shared by several organizations (ADR 0003): an organization fetches it into `parent/` of its
+  organization config with `bin/agentic-parent-update.sh`/`.bat`, called from its `cb-custom` script. Its rules,
+  skills, project-type lists, hooks, deny/ask rules and data-privacy files are combined with the organization's;
+  the organization wins on skill names and keys.
 - Data-privacy hooks: protected words from `custom-data-protection-words.txt` (organization `conf/` combined with
   the project's `conf/`) are replaced by deterministic tokens `p_<12 hex>` (keyed SHA-256, case-insensitive, also
   inside camelCase and `_` identifiers, original spelling kept) on `Read` and in the output of `Bash`, `Grep`, `Glob`,

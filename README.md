@@ -92,11 +92,11 @@ version, run the setup again.
 
 | File in `~/.claude` | Change |
 |---|---|
-| `CLAUDE.md` | Adds a marked block that imports [user-setup/rules.md](user-setup/rules.md) (collaboration, workflow, boundaries, toolarium conventions) and the organization's `rules.md` |
-| `settings.json` | Adds the rules of [user-setup/permissions.txt](user-setup/permissions.txt) (deny `git commit`/`git push` and reading or writing credentials, ask before `git stash`) plus the organization's deny/ask rules, disables the `auto` and `bypassPermissions` modes, and registers the hooks [block-credential-access](templates/claude-code/hooks/block-credential-access.sh), [check-override-recorded](templates/claude-code/hooks/check-override-recorded.sh), [project-type-context](templates/claude-code/hooks/project-type-context.sh) and the data-privacy hooks ([pre](templates/claude-code/hooks/data-privacy-pre-tool-use.sh), [post](templates/claude-code/hooks/data-privacy-post-tool-use.sh)) |
-| `skills/` | Installs the guideline skills of [skills/](skills/) and of the organization — loaded only when a task needs them |
+| `CLAUDE.md` | Adds a marked block that imports [user-setup/rules.md](user-setup/rules.md) (collaboration, workflow, boundaries, toolarium conventions) |
+| `settings.json` | Adds the rules of [user-setup/permissions.txt](user-setup/permissions.txt) (deny `git commit`/`git push` and reading or writing credentials, ask before `git stash`) plus the deny/ask rules of all organization configs found, disables the `auto` and `bypassPermissions` modes, and registers the hooks [block-credential-access](templates/claude-code/hooks/block-credential-access.sh), [check-override-recorded](templates/claude-code/hooks/check-override-recorded.sh), [project-type-context](templates/claude-code/hooks/project-type-context.sh), [organization-hooks](templates/claude-code/hooks/organization-hooks.sh) and the data-privacy hooks ([pre](templates/claude-code/hooks/data-privacy-pre-tool-use.sh), [post](templates/claude-code/hooks/data-privacy-post-tool-use.sh)) |
+| `skills/` | Installs the guideline skills of [skills/](skills/) — loaded only when a task needs them |
 | `toolarium-agentic-engineering.managed`, `.skills` | The rules and skills added by the setup, so an update can remove what is no longer provided |
-| `toolarium-agentic-engineering.properties` | Installed version, folders and date |
+| `toolarium-agentic-engineering.properties` | Installed version, folder and date |
 
 ### Guidelines and project types
 
@@ -117,10 +117,13 @@ changes a file:
   | Word list | `conf/custom-data-protection-words.txt` | `<project>/conf/custom-data-protection-words.txt` |
   | Key | `conf/custom-data-protection-key.txt` | `<project>/conf/custom-data-protection-key.txt` (only used without an organization key) |
 
-  The organization's `conf/` folder is `$CB_CUSTOM_RUNTIME_CONFIG_PATH/conf/`, else the `conf/` folder next to its
-  `agentic/` folder. Word lists have one word or phrase per line; `#` starts a comment, empty lines are ignored. The
+  The organization's `conf/` folder is `$CB_CUSTOM_RUNTIME_CONFIG_PATH/conf/` of the project's organization config
+  (see [Organization layer](docs/organization-layer.md#one-organization-per-project)). Word lists have one word or
+  phrase per line; `#` starts a comment, empty lines are ignored. The
   organization's and the project's word lists are combined. Both levels are protected the same way (see Privacy
-  files below).
+  files below). A general config the organization inherits adds its `parent/conf/` files: its word list is combined
+  as well, its key is used after the organization's key (see
+  [Inheriting a general config](docs/organization-layer.md#inheriting-a-general-config-parent)).
 
   ```
   # conf/custom-data-protection-words.txt
@@ -156,7 +159,10 @@ projects where possible.
 ### Organizations
 
 An organization adds its own rules, deny/ask rules, skills, project-type lists and hooks in an `agentic/` folder of its cb
-organization config; the setup picks it up automatically from the active organization config. See
+organization config. cb selects the organization config per project (git remote URL), so the hooks resolve the
+organization layer per project at runtime; only the deny/ask rules are installed, combined from all organization
+configs found. Several organizations can share a general config: each organization fetches it into `parent/` with
+[bin/agentic-parent-update.sh](bin/agentic-parent-update.sh) from its `cb-custom` script. See
 [Organization layer](docs/organization-layer.md).
 
 - **Your own settings stay:** keys, rules, hooks and text you added yourself are never changed or removed.
@@ -172,7 +178,7 @@ The setup applies to all projects. A project can opt out of parts of it:
 
 | Part | Opt-out |
 |---|---|
-| Hooks (credential check, override check, project types, data privacy) | A file `.toolarium-agentic-engineering` in the project root with the line `hooks=off`, **and** a row for it in the Overrides table of the project's `AGENTS.md` or `CLAUDE.md` — without the row the hooks stay active. Only a human can create or change the file: the agent is denied editing it, also through the shell. |
+| Hooks (credential check, override check, project types and organization context, organization hooks, data privacy) | A file `.toolarium-agentic-engineering` in the project root with the line `hooks=off`, **and** a row for it in the Overrides table of the project's `AGENTS.md` or `CLAUDE.md` — without the row the hooks stay active. Only a human can create or change the file: the agent is denied editing it, also through the shell. |
 | Rules text (imported via `~/.claude/CLAUDE.md`) | Not yet verified: Claude Code's `claudeMdExcludes` setting in the project's `.claude/settings.local.json`, listing the absolute path of your user `CLAUDE.md` (e.g. `"claudeMdExcludes": ["C:/Users/<you>/.claude/CLAUDE.md"]`). This also hides your own notes in that file. Check the result with `/memory`. |
 | Deny rules and locked modes | Not per project, by design: a deny in user settings can't be lifted by a project. The only way is starting Claude Code with `--setting-sources project,local`, which skips **all** user settings for that session. |
 

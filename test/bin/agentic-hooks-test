@@ -4,7 +4,8 @@
 #
 # agentic-hooks-test
 #
-# Tests for the hooks: block-credential-access, check-override-recorded,
+# Tests for the hooks: block-credential-access, project-type-context,
+# organization-hooks, data-privacy, check-override-recorded,
 # lint-edited-file, stop-require-tests (templates/claude-code/hooks) and
 # check-doc-header (.claude/hooks).
 #
@@ -100,10 +101,11 @@ test_opt_out() {
 test_project_type_context() {
 	echo "TEST: project-type-context adds the relevant skills of the project type"
 	p="$TMPDIR/ptype"
-	org="$TMPDIR/org/agentic"
+	orgConfig="$TMPDIR/org"
+	org="$orgConfig/agentic"
 	mkdir -p "$p" "$org/project-types"
 	hook="$hookDir/project-type-context.sh"
-	runHook() { echo '{}' | (cd "$p" && CLAUDE_PROJECT_DIR="$p" CLAUDE_CONFIG_DIR="$TMPDIR/claude-none" AGENTIC_ORGANIZATION_DIR="$1" bash "$hook"); }
+	runHook() { rm -f "$TMPDIR"/claude-agentic-org-*; echo '{}' | (cd "$p" && PATH="$fakeCbBin:$PATH" FAKE_ORGANIZATION_CONFIG="$1" CLAUDE_PROJECT_DIR="$p" bash "$hook"); }
 
 	assert "no gradle.properties: no output" "[ -z \"\$(runHook '')\" ]"
 	printf 'projectType = java-library\r\n' > "$p/gradle.properties"
@@ -119,8 +121,41 @@ test_project_type_context() {
 	assert "quarkus with liquibase: quarkus-database incl. quarkus skills" "runHook '' | grep -q 'quarkus-database' && runHook '' | grep -q 'toolarium-liquibase' && runHook '' | grep -q 'toolarium-quarkus-health-checks'"
 
 	printf '# org\ninclude quarkus\nacme-event-client\n' > "$org/project-types/quarkus-database.txt"
-	assert "organization layer adds its skills" "runHook '$org' | grep -q 'acme-event-client'"
-	assert "skills are not listed twice" "[ \$(runHook '$org' | grep -o 'toolarium-common-build' | wc -l) -eq 1 ]"
+	assert "organization layer adds its skills" "runHook '$orgConfig' | grep -q 'acme-event-client'"
+	assert "skills are not listed twice" "[ \$(runHook '$orgConfig' | grep -o 'toolarium-common-build' | wc -l) -eq 1 ]"
+
+	echo "TEST: project-type-context adds the rules and skills of the project's organization"
+	mkdir -p "$org/skills/acme-event-client" "$org/skills/acme-folded"
+	printf '# acme rules\r\n\r\n- Use "acme" tools\tand C:\\acme paths.\r\n' > "$org/rules.md"
+	printf -- '---\nname: acme-event-client\ndescription: "acme event client. Use when sending events."\n---\n\nbody\n' > "$org/skills/acme-event-client/SKILL.md"
+	printf -- '---\nname: acme-folded\ndescription: >\n  folded first line\n  second line\nlicense: x\n---\nbody\n' > "$org/skills/acme-folded/SKILL.md"
+	runHook "$orgConfig" > "$TMPDIR/org-context.json"
+	printf '%s\n' 'Use \"acme\" tools\tand C:\\acme paths.' > "$TMPDIR/org-context.expected"
+	assert "valid JSON with rules, quotes, tab and backslash" "isValidJson '$TMPDIR/org-context.json' && grep -qFf '$TMPDIR/org-context.expected' '$TMPDIR/org-context.json'"
+	assert "organization rules with their path" "grep -q 'Organization rules (.*org/agentic/rules.md)' '$TMPDIR/org-context.json'"
+	assert "organization skill with description and path" "grep -q -- '- acme-event-client: acme event client. Use when sending events. (.*org/agentic/skills/acme-event-client/SKILL.md)' '$TMPDIR/org-context.json'"
+	assert "folded description joined" "grep -q -- '- acme-folded: folded first line second line (' '$TMPDIR/org-context.json'"
+
+	echo "TEST: project-type-context adds the general config the organization inherits (parent/)"
+	parent="$orgConfig/parent/agentic"
+	mkdir -p "$parent/skills/general-api" "$parent/skills/acme-event-client" "$parent/project-types"
+	printf '# general rules\n- general rule one\n' > "$parent/rules.md"
+	printf -- '---\nname: general-api\ndescription: general api guide\n---\nbody\n' > "$parent/skills/general-api/SKILL.md"
+	printf -- '---\nname: acme-event-client\ndescription: parent version\n---\nbody\n' > "$parent/skills/acme-event-client/SKILL.md"
+	printf 'general-database-skill\n' > "$parent/project-types/quarkus-database.txt"
+	runHook "$orgConfig" > "$TMPDIR/parent-context.json"
+	assert "valid JSON with the general config" "isValidJson '$TMPDIR/parent-context.json'"
+	assert "general rules first, then organization rules" "[ \"\$(grep -o 'General rules of the organization (.*org/parent/agentic/rules.md)\|Organization rules (' '$TMPDIR/parent-context.json' | head -n 1 | cut -c1-7)\" = 'General' ] && grep -q 'Organization rules (' '$TMPDIR/parent-context.json'"
+	assert "general skill listed with its path" "grep -q -- '- general-api: general api guide (.*org/parent/agentic/skills/general-api/SKILL.md)' '$TMPDIR/parent-context.json'"
+	assert "organization skill replaces the general skill of the same name" "! grep -q 'parent version' '$TMPDIR/parent-context.json' && [ \$(grep -o -- '- acme-event-client:' '$TMPDIR/parent-context.json' | wc -l) -eq 1 ]"
+	assert "general project-type list added" "grep -q 'general-database-skill' '$TMPDIR/parent-context.json'"
+	mkdir -p "$TMPDIR/org-parent-only/parent"
+	cp -r "$parent" "$TMPDIR/org-parent-only/parent/agentic"
+	assert "general config without an organization agentic/ folder" "runHook '$TMPDIR/org-parent-only' | grep -q 'General rules' && ! runHook '$TMPDIR/org-parent-only' | grep -q 'Organization rules'"
+	assert "without an organization: no organization context" "! runHook '' | grep -q 'Organization'"
+	printf 'projectType = unknown-type\n' > "$p/gradle.properties"
+	assert "unknown project type: organization context only" "runHook '$orgConfig' | grep -q 'Organization rules' && ! runHook '$orgConfig' | grep -q 'Project type'"
+	printf 'projectType=quarkus\n' > "$p/gradle.properties"
 
 	printf 'projectType = docker\n' > "$p/gradle.properties"
 	assert "deprecated docker treated as container" "runHook '' | grep -q 'Project type: container'"
@@ -131,6 +166,84 @@ test_project_type_context() {
 	printf 'hooks=off\n' > "$p/.toolarium-agentic-engineering"
 	printf '| 2026-12-08 | toolarium-agentic-engineering hooks | off | test | someone |\n' > "$p/AGENTS.md"
 	assert "opted out: no output" "[ -z \"\$(runHook '')\" ]"
+}
+
+test_organization_hooks() {
+	echo "TEST: organization-hooks runs the hooks of the project's organization"
+	p="$TMPDIR/orghooks"
+	orgConfig="$TMPDIR/orghooks-config"
+	org="$orgConfig/agentic"
+	mkdir -p "$p" "$org/hooks"
+	printf 'input=$(cat)\ncase "$input" in *forbidden*) echo "org: forbidden" >&2; exit 2 ;; esac\nexit 0\n' > "$org/hooks/deny.sh"
+	printf 'cat > /dev/null\necho "org context from $AGENTIC_ORGANIZATION_DIR in $(pwd)"\n' > "$org/hooks/context.sh"
+	cat > "$org/hooks.json" <<'EOF'
+{
+  "SessionStart": [
+    { "hooks": [ { "type": "command", "command": "bash \"${AGENTIC_ORGANIZATION_DIR}/hooks/context.sh\"" } ] }
+  ],
+  "PreToolUse": [
+    { "matcher": "Read|Grep", "hooks": [ { "type": "command", "command": "bash \"${AGENTIC_ORGANIZATION_DIR}/hooks/deny.sh\"" } ] }
+  ],
+  "PostToolUse": [
+    { "matcher": "Edit|Write", "hooks": [ { "type": "command", "command": "echo '{\"decision\": \"block\", \"reason\": \"org post\"}'" } ] },
+    { "matcher": "*", "hooks": [ { "type": "command", "command": "echo '{\"second\": 1}'" }, { "type": "command", "command": "exit 1" } ] },
+    { "matcher": "Bash", "hooks": [ { "type": "command", "command": "echo bash-only" } ] }
+  ]
+}
+EOF
+	hook="$hookDir/organization-hooks.sh"
+	runHook() { rm -f "$TMPDIR"/claude-agentic-org-*; (cd "$TMPDIR" && PATH="$fakeCbBin:$PATH" FAKE_ORGANIZATION_CONFIG="$1" CLAUDE_PROJECT_DIR="$p" bash "$hook" "$2"); }
+	toolInput() { printf '{"hook_event_name":"%s","tool_name":"%s","tool_input":{"file_path":"%s"}}' "$1" "$2" "$3"; }
+
+	toolInput PreToolUse Read src/forbidden.txt | runHook "$orgConfig" > "$TMPDIR/oh.out" 2> "$TMPDIR/oh.err"
+	assert "matching hook blocks with exit code 2 and its message" "[ $? -eq 2 ] && grep -q 'org: forbidden' '$TMPDIR/oh.err'"
+	toolInput PreToolUse Read src/ok.txt | runHook "$orgConfig" > "$TMPDIR/oh.out"
+	assert "matching hook passes: exit code 0, no output" "[ $? -eq 0 ] && [ ! -s '$TMPDIR/oh.out' ]"
+	toolInput PreToolUse Bash src/forbidden.txt | runHook "$orgConfig" > /dev/null
+	assert "matcher must match the whole tool name" "[ $? -eq 0 ]"
+	toolInput PreToolUse ReadX src/forbidden.txt | runHook "$orgConfig" > /dev/null
+	assert "partial tool name does not match" "[ $? -eq 0 ]"
+	printf '{"hook_event_name":"SessionStart","source":"startup"}' | runHook "$orgConfig" > "$TMPDIR/oh.out"
+	assert "SessionStart: text output passed on, organization folder set, runs in the project" "grep -q 'org context from .*orghooks-config/agentic in .*orghooks$' '$TMPDIR/oh.out'"
+	toolInput PostToolUse Edit a.txt | runHook "$orgConfig" > "$TMPDIR/oh.out" 2> "$TMPDIR/oh.err"
+	assert "first JSON output passed on" "grep -q '\"reason\": \"org post\"' '$TMPDIR/oh.out' && ! grep -q second '$TMPDIR/oh.out'"
+	assert "further JSON output dropped with a warning, exit code 1 reported" "grep -q 'dropped the JSON output' '$TMPDIR/oh.err' && grep -q 'exit code 1 of: exit 1' '$TMPDIR/oh.err'"
+	toolInput PostToolUse Bash a.txt | runHook "$orgConfig" > "$TMPDIR/oh.out" 2> "$TMPDIR/oh.err"
+	assert "JSON wins over text output" "grep -q second '$TMPDIR/oh.out' && ! grep -q bash-only '$TMPDIR/oh.out' && grep -q 'dropped plain text' '$TMPDIR/oh.err'"
+	printf '{"tool_name":"Read","tool_input":{"file_path":"forbidden"}}' | runHook "$orgConfig" PreToolUse > /dev/null 2>&1
+	assert "event name from the argument if the input has none" "[ $? -eq 2 ]"
+	toolInput PreToolUse Read src/forbidden.txt | runHook "" > "$TMPDIR/oh.out" 2>&1
+	assert "no organization: nothing runs" "[ $? -eq 0 ] && [ ! -s '$TMPDIR/oh.out' ]"
+
+	echo "TEST: organization-hooks runs the hooks of the inherited general config (parent/) first"
+	parent="$orgConfig/parent/agentic"
+	mkdir -p "$parent/hooks"
+	printf 'input=$(cat)\ncase "$input" in *generalforbidden*) echo "general: forbidden" >&2; exit 2 ;; esac\nexit 0\n' > "$parent/hooks/deny.sh"
+	printf 'cat > /dev/null\necho "general context from $AGENTIC_ORGANIZATION_DIR"\n' > "$parent/hooks/context.sh"
+	cat > "$parent/hooks.json" <<'EOF'
+{
+  "SessionStart": [ { "hooks": [ { "type": "command", "command": "bash \"${AGENTIC_ORGANIZATION_DIR}/hooks/context.sh\"" } ] } ],
+  "PreToolUse": [ { "matcher": "Read", "hooks": [ { "type": "command", "command": "bash \"${AGENTIC_ORGANIZATION_DIR}/hooks/deny.sh\"" } ] } ]
+}
+EOF
+	printf '{"hook_event_name":"SessionStart","source":"startup"}' | runHook "$orgConfig" > "$TMPDIR/oh.out"
+	assert "general hook first, each with its own folder" "sed -n '1p' '$TMPDIR/oh.out' | grep -q 'general context from .*orghooks-config/parent/agentic$' && sed -n '2p' '$TMPDIR/oh.out' | grep -q 'org context from .*orghooks-config/agentic in'"
+	toolInput PreToolUse Read src/generalforbidden.txt | runHook "$orgConfig" > /dev/null 2> "$TMPDIR/oh.err"
+	assert "general hook blocks with exit code 2" "[ $? -eq 2 ] && grep -q 'general: forbidden' '$TMPDIR/oh.err'"
+	mkdir -p "$TMPDIR/orghooks-parent-only/parent"
+	cp -r "$parent" "$TMPDIR/orghooks-parent-only/parent/agentic"
+	toolInput PreToolUse Read src/generalforbidden.txt | runHook "$TMPDIR/orghooks-parent-only" > /dev/null 2>&1
+	assert "general hooks without an organization hooks.json" "[ $? -eq 2 ]"
+	rm -rf "$orgConfig/parent"
+	cp "$org/hooks.json" "$TMPDIR/hooks.json.orig"
+	printf '{ "PreToolUse": [ \n' > "$org/hooks.json"
+	toolInput PreToolUse Read src/forbidden.txt | runHook "$orgConfig" > /dev/null 2> "$TMPDIR/oh.err"
+	assert "invalid hooks.json: not blocking, reported" "[ $? -eq 0 ] && grep -q 'organization-hooks:' '$TMPDIR/oh.err'"
+	cp "$TMPDIR/hooks.json.orig" "$org/hooks.json"
+	printf 'hooks=off\n' > "$p/.toolarium-agentic-engineering"
+	printf '| 2026-12-17 | toolarium-agentic-engineering hooks | off | test | someone |\n' > "$p/AGENTS.md"
+	toolInput PreToolUse Read src/forbidden.txt | runHook "$orgConfig" > /dev/null 2>&1
+	assert "opted out: nothing runs" "[ $? -eq 0 ]"
 }
 
 test_data_privacy() {
@@ -146,7 +259,12 @@ test_data_privacy() {
 	pre="$hookDir/data-privacy-pre-tool-use.sh"
 	post="$hookDir/data-privacy-post-tool-use.sh"
 	readInput() { printf '{"session_id":"%s","tool_name":"Read","tool_input":{"file_path":"%s","offset":5,"limit":10}}' "$2" "$1"; }
-	runHook() { (cd "$p" && CLAUDE_PROJECT_DIR="$p" CLAUDE_CONFIG_DIR="$TMPDIR/claude-privacy-home" bash "$1"); }
+	# fake cb: --setenv sets the organization config listed in org-<project folder name>
+	fakeBin="$TMPDIR/fakebin"
+	mkdir -p "$fakeBin"
+	printf '#!/usr/bin/env bash\nCB_CUSTOM_RUNTIME_CONFIG_PATH=$(cat "%s/org-${PWD##*/}" 2>/dev/null); export CB_CUSTOM_RUNTIME_CONFIG_PATH\necho called >> "%s/calls"\n' "$fakeBin" "$fakeBin" > "$fakeBin/cb"
+	chmod +x "$fakeBin/cb"
+	runHook() { (cd "$p" && PATH="$fakeBin:$PATH" CLAUDE_PROJECT_DIR="$p" CLAUDE_CONFIG_DIR="$TMPDIR/claude-privacy-home" bash "$1"); }
 
 	readInput "$p/src/a.txt" s1 | runHook "$pre" > "$TMPDIR/privacy.json"
 	assert "Read: output is valid JSON" "isValidJson '$TMPDIR/privacy.json'"
@@ -170,7 +288,7 @@ test_data_privacy() {
 	assert "Read outside the project: ask" "readInput '$TMPDIR/outside/o.txt' s1 | runHook '$pre' | grep -q '\"permissionDecision\": \"ask\"'"
 	assert "credential file not masked (normal rules apply)" "[ -z \"\$(readInput '$p/.env' s1 | runHook '$pre')\" ]"
 	assert "binary file not masked" "[ -z \"\$(readInput '$p/src/b.bin' s1 | runHook '$pre')\" ]"
-	assert "no word list: no output" "[ -z \"\$(readInput '$TMPDIR/outside/o.txt' s1 | (cd '$TMPDIR/outside' && CLAUDE_PROJECT_DIR='$TMPDIR/outside' CLAUDE_CONFIG_DIR='$TMPDIR/claude-none' bash '$pre'))\" ]"
+	assert "no word list: no output" "[ -z \"\$(readInput '$TMPDIR/outside/o.txt' s1 | (cd '$TMPDIR/outside' && PATH='$fakeBin':\$PATH CLAUDE_PROJECT_DIR='$TMPDIR/outside' CLAUDE_CONFIG_DIR='$TMPDIR/claude-none' bash '$pre'))\" ]"
 
 	printf '{"session_id":"s1","tool_name":"Edit","tool_input":{"file_path":"%s","old_string":"Hello %s and","new_string":"Hi %s and","replace_all":false}}' "$p/src/a.txt" "$tokenUpper" "$tokenUpper" | runHook "$pre" > "$TMPDIR/edit.json"
 	assert "Edit: tokens in the input replaced by the original text" "grep -q 'Hello ACME corp and' '$TMPDIR/edit.json' && grep -q 'Hi ACME corp and' '$TMPDIR/edit.json' && ! grep -q '$tokenUpper' '$TMPDIR/edit.json'"
@@ -209,11 +327,49 @@ test_data_privacy() {
 	mkdir -p "$TMPDIR/org-config/conf"
 	printf 'Globex\n' > "$TMPDIR/org-config/conf/custom-data-protection-words.txt"
 	printf 'Globex and secretproj\n' > "$p/src/c.txt"
-	CB_CUSTOM_RUNTIME_CONFIG_PATH="$TMPDIR/org-config"; export CB_CUSTOM_RUNTIME_CONFIG_PATH
+	printf '%s' "$TMPDIR/org-config" > "$fakeBin/org-privacy"
+	rm -f "$TMPDIR"/claude-agentic-org-*
 	readInput "$p/src/c.txt" s5 | runHook "$pre" > "$TMPDIR/combined.json"
-	unset CB_CUSTOM_RUNTIME_CONFIG_PATH
 	masked=$(grep -o '"file_path": "[^"]*"' "$TMPDIR/combined.json" | sed 's/.*: "//; s/"$//')
 	assert "organization and project word lists combined" "grep -Eq '^p_[0-9a-f]{12} and p_[0-9a-f]{12}$' '$masked'"
+
+	echo "TEST: data-privacy hooks use the general config the organization inherits (parent/conf)"
+	mkdir -p "$TMPDIR/org-config/parent/conf"
+	printf 'Hooli\n' > "$TMPDIR/org-config/parent/conf/custom-data-protection-words.txt"
+	printf 'Globex, Hooli and secretproj\n' > "$p/src/e.txt"
+	maskedToken() { readInput "$p/src/e.txt" "$1" | runHook "$pre" > "$TMPDIR/parent-$1.json"; m=$(grep -o '"file_path": "[^"]*"' "$TMPDIR/parent-$1.json" | sed 's/.*: "//; s/"$//'); grep -Eo 'p_[0-9a-f]{12}' "$m" | sed -n '2p'; }
+	readInput "$p/src/e.txt" s7 | runHook "$pre" > "$TMPDIR/parent.json"
+	masked=$(grep -o '"file_path": "[^"]*"' "$TMPDIR/parent.json" | sed 's/.*: "//; s/"$//')
+	assert "organization, general and project word lists combined" "grep -Eq '^p_[0-9a-f]{12}, p_[0-9a-f]{12} and p_[0-9a-f]{12}$' '$masked'"
+	tokenLocal=$(maskedToken s8)
+	printf 'general-key\n' > "$TMPDIR/org-config/parent/conf/custom-data-protection-key.txt"
+	tokenGeneral=$(maskedToken s9)
+	assert "general key used before the local key" "[ -n '$tokenGeneral' ] && [ '$tokenGeneral' != '$tokenLocal' ]"
+	printf 'general-key\n' > "$TMPDIR/org-config/conf/custom-data-protection-key.txt"
+	printf 'other-key\n' > "$TMPDIR/org-config/parent/conf/custom-data-protection-key.txt"
+	assert "organization key used before the general key" "[ \"\$(maskedToken s10)\" = '$tokenGeneral' ]"
+	rm -rf "$TMPDIR/org-config/parent" "$TMPDIR/org-config/conf/custom-data-protection-key.txt"
+
+	echo "TEST: data-privacy hooks resolve the organization per project"
+	q="$TMPDIR/other"
+	mkdir -p "$TMPDIR/org-other/conf" "$q"
+	printf 'Initech\n' > "$TMPDIR/org-other/conf/custom-data-protection-words.txt"
+	printf '%s' "$TMPDIR/org-other" > "$fakeBin/org-other"
+	printf 'Globex and Initech\n' > "$p/src/d.txt"
+	cp "$p/src/d.txt" "$q/d.txt"
+	runOther() { (cd "$q" && PATH="$fakeBin:$PATH" CLAUDE_PROJECT_DIR="$q" CLAUDE_CONFIG_DIR="$TMPDIR/claude-privacy-home" bash "$1"); }
+	CB_CUSTOM_RUNTIME_CONFIG_PATH="$TMPDIR/org-other"; export CB_CUSTOM_RUNTIME_CONFIG_PATH
+	readInput "$p/src/d.txt" s6 | runHook "$pre" > "$TMPDIR/org-p.json"
+	readInput "$q/d.txt" s6 | runOther "$pre" > "$TMPDIR/org-q.json"
+	unset CB_CUSTOM_RUNTIME_CONFIG_PATH
+	maskedP=$(grep -o '"file_path": "[^"]*"' "$TMPDIR/org-p.json" | sed 's/.*: "//; s/"$//')
+	maskedQ=$(grep -o '"file_path": "[^"]*"' "$TMPDIR/org-q.json" | sed 's/.*: "//; s/"$//')
+	assert "project of organization A: only A's words (not the shell's organization)" "grep -Eq '^p_[0-9a-f]{12} and Initech$' '$maskedP'"
+	assert "project of organization B: only B's words" "grep -Eq '^Globex and p_[0-9a-f]{12}$' '$maskedQ'"
+	calls=$(wc -l < "$fakeBin/calls")
+	readInput "$p/src/d.txt" s6 | runHook "$pre" > /dev/null
+	assert "organization cached per project (cb not called again)" "[ \$(wc -l < '$fakeBin/calls') -eq $calls ]"
+	assert "PowerShell input unmasked" "printf '{\"session_id\":\"s1\",\"tool_name\":\"PowerShell\",\"tool_input\":{\"command\":\"Select-String %s\"}}' '$tokenListed' | runHook '$pre' | grep -q 'Select-String Acme Corp'"
 
 	printf 'hooks=off\n' > "$p/.toolarium-agentic-engineering"
 	printf '| 2026-12-09 | toolarium-agentic-engineering hooks | off | test | someone |\n' > "$p/AGENTS.md"
@@ -303,9 +459,15 @@ test_stop_hook() {
 # main
 #########################################################################
 echo "Running agentic-hooks tests..."
+# fake cb: --setenv sets the organization config given in FAKE_ORGANIZATION_CONFIG
+fakeCbBin="$TMPDIR/fakecb"
+mkdir -p "$fakeCbBin"
+printf '#!/usr/bin/env bash\nCB_CUSTOM_RUNTIME_CONFIG_PATH="$FAKE_ORGANIZATION_CONFIG"; export CB_CUSTOM_RUNTIME_CONFIG_PATH\n' > "$fakeCbBin/cb"
+chmod +x "$fakeCbBin/cb"
 test_credential_hook
 test_opt_out
 test_project_type_context
+test_organization_hooks
 test_data_privacy
 test_doc_header_hook
 test_override_hook

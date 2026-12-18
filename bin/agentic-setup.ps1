@@ -11,22 +11,24 @@
 
 # Windows variant of agentic-setup.sh for machines without Git Bash; called
 # only through agentic-setup.bat. Same result as the .sh version (rules,
-# permissions, skills, organization layer incl. its hooks.json), except that
-# the toolarium hooks are not registered (their scripts need Bash) and
-# managed toolarium hooks from an earlier run are removed.
+# permissions incl. the deny/ask rules of all organization configs found,
+# skills), except that no hooks are registered (their scripts need Bash)
+# and managed hooks from an earlier run are removed. Without hooks, the
+# organization layer (rules, skills, project types, hooks) is not active:
+# the hooks resolve it per project.
 # Known differences to the awk parser: Windows PowerShell's ConvertFrom-Json
 # is lenient (accepts e.g. single-quoted strings) and rejects keys that
 # differ only by case; numbers and string escapes are normalized on write
 # (e.g. 1e3 -> 1000), which can cause one extra backup.
 #
-# Usage: agentic-setup.bat [--claude-dir <dir>] [--organization <dir>] [--help]
+# Usage: agentic-setup.bat [--claude-dir <dir>] [--organization <dir>]... [--help]
 
 
 $ErrorActionPreference = 'Stop'
 $lineHeader = if ($env:CB_LINEHEADER) { $env:CB_LINEHEADER } else { '.: ' }
 $blockBegin = '<!-- toolarium-agentic-engineering:begin (managed by agentic-setup.sh, do not edit) -->'
 $blockEnd = '<!-- toolarium-agentic-engineering:end -->'
-$hookMarkers = @('hooks/block-credential-access.sh', 'hooks/check-override-recorded.sh', 'hooks/project-type-context.sh', 'hooks/data-privacy-pre-tool-use.sh', 'hooks/data-privacy-post-tool-use.sh')
+$hookMarkers = @('hooks/block-credential-access.sh', 'hooks/check-override-recorded.sh', 'hooks/project-type-context.sh', 'hooks/data-privacy-pre-tool-use.sh', 'hooks/data-privacy-post-tool-use.sh', 'hooks/organization-hooks.sh')
 $timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 
@@ -150,12 +152,54 @@ function ConvertTo-Rules($lines) {
 	return ,$rules
 }
 
-# managed rules of both layers; the organization may only add deny and ask rules
+# folder of the version cb currently uses of a cb config folder: the version of the newest <date>.tsp, else
+# version= of lastCheck.properties (older versions stay on disk)
+function Get-CurrentConfigVersion([string]$configPath) {
+	$version = ''
+	$tspFile = Get-ChildItem -LiteralPath $configPath -File -Filter '*.tsp' | Sort-Object Name | Select-Object -Last 1
+	if ($tspFile) {
+		$firstLine = @(Get-Content -LiteralPath $tspFile.FullName)[0]
+		if ($firstLine) { $version = ($firstLine.Trim() -split '\s+')[0] }
+	} elseif (Test-Path -LiteralPath "$configPath/lastCheck.properties" -PathType Leaf) {
+		foreach ($line in (Get-Content -LiteralPath "$configPath/lastCheck.properties")) {
+			if ($line -match '^version=(.*)$') { $version = $Matches[1].Trim(); break }
+		}
+	}
+	if ($version -and (Test-Path -LiteralPath "$configPath/$version" -PathType Container)) { return "$configPath/$version" }
+	return ''
+}
+
+# agentic/ folders of all organization configs found and of the general configs they inherit (parent/agentic),
+# without duplicates
+function Find-OrganizationDirs {
+	$userHome = if ($env:HOME) { $env:HOME } else { $HOME }
+	$candidates = @()
+	foreach ($dir in $organizationDirs) { if ($dir) { $candidates += $dir; $candidates += "$dir/../parent/agentic" } }
+	$configDirs = @()
+	if ($env:CB_CUSTOM_RUNTIME_CONFIG_PATH) { $configDirs += $env:CB_CUSTOM_RUNTIME_CONFIG_PATH }
+	$commonBuildConf = "$userHome/.common-build/conf"
+	if (Test-Path -LiteralPath $commonBuildConf -PathType Container) {
+		foreach ($config in (Get-ChildItem -LiteralPath $commonBuildConf -Directory | Sort-Object Name)) {
+			$current = Get-CurrentConfigVersion $config.FullName
+			if ($current) { $configDirs += $current }
+		}
+	}
+	foreach ($configDir in $configDirs) { $candidates += "$configDir/agentic"; $candidates += "$configDir/parent/agentic" }
+	$found = @()
+	foreach ($candidate in $candidates) {
+		if (-not $candidate -or -not (Test-Path -LiteralPath $candidate -PathType Container)) { continue }
+		$path = (Resolve-Path -LiteralPath $candidate).ProviderPath -replace '\\', '/'
+		if ($found -cnotcontains $path) { $found += $path }
+	}
+	return ,$found
+}
+
+# managed rules: the base rules plus the deny and ask rules of all organization configs
 function Get-ManagedRuleLines {
 	$lines = @(Read-RuleLines "$agenticHome/user-setup/permissions.txt")
-	if ($organizationDir) {
-		foreach ($line in (Read-RuleLines "$organizationDir/permissions.txt")) {
-			if ($line -cmatch '^(deny|ask)\s') { $lines += $line }
+	foreach ($orgDir in $foundOrganizationDirs) {
+		foreach ($line in (Read-RuleLines "$orgDir/permissions.txt")) {
+			if ($line -cmatch '^(deny|ask)\s') { if ($lines -cnotcontains $line) { $lines += $line } }
 			else { [Console]::Error.WriteLine("${lineHeader}Ignored organization rule (only deny and ask are allowed): $line") }
 		}
 	}
@@ -168,7 +212,7 @@ function Test-ManagedHook($group, $markers) {
 	return $false
 }
 
-# organization folder of the last run (from the properties file)
+# organization folder that earlier setups recorded (organization=), so the hooks they registered for it can be removed
 function Get-PreviousOrganizationDir {
 	$propertiesFile = "$claudeDir/toolarium-agentic-engineering.properties"
 	if (-not (Test-Path -LiteralPath $propertiesFile -PathType Leaf)) { return '' }
@@ -176,18 +220,6 @@ function Get-PreviousOrganizationDir {
 		if ($line.StartsWith('organization=')) { return $line.Substring('organization='.Length) }
 	}
 	return ''
-}
-
-# organization hooks.json with ${AGENTIC_ORGANIZATION_DIR} replaced, or $null
-function Read-OrganizationHooks {
-	if (-not $organizationDir -or -not (Test-Path -LiteralPath "$organizationDir/hooks.json" -PathType Leaf)) { return $null }
-	$escapedDir = $organizationDir.Replace('\', '\\').Replace('"', '\"')
-	$orgHooks = (Read-Text "$organizationDir/hooks.json").Replace('${AGENTIC_ORGANIZATION_DIR}', $escapedDir) | ConvertFrom-Json
-	if (-not (Test-IsObject $orgHooks)) { throw 'organization hooks.json must contain a JSON object' }
-	foreach ($eventProperty in @($orgHooks.PSObject.Properties)) {
-		if (-not ($eventProperty.Value -is [System.Collections.IList])) { throw "organization hooks: `"$($eventProperty.Name)`" must be an array" }
-	}
-	return $orgHooks
 }
 
 
@@ -213,12 +245,11 @@ function Update-Settings {
 		$hooksProperty = $root.PSObject.Properties['hooks']
 		if ($hooksProperty -and -not (Test-IsObject $hooksProperty.Value)) { throw '"hooks" has an unexpected type' }
 		if ($hooksProperty) {
-			foreach ($eventName in @('SessionStart', 'PreToolUse', 'PostToolUse')) {
+			foreach ($eventName in @('SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Stop')) {
 				$eventProperty = $hooksProperty.Value.PSObject.Properties[$eventName]
 				if ($eventProperty -and -not ($eventProperty.Value -is [System.Collections.IList])) { throw "`"$eventName`" has an unexpected type" }
 			}
 		}
-		$orgHooks = Read-OrganizationHooks
 	} catch {
 		[Console]::Error.WriteLine("${lineHeader}Could not merge $settingsFile, nothing changed. $($_.Exception.Message)")
 		return $false
@@ -241,24 +272,12 @@ function Update-Settings {
 		Set-Child $permissions $list (@($kept) + @($newForList))
 	}
 
-	# hooks of the previous and the current organization folder are managed
-	$markers = @($hookMarkers) + @((Get-PreviousOrganizationDir), $organizationDir)
+	# managed hooks are removed (no Bash), also those an earlier setup registered for an organization
+	$markers = @($hookMarkers) + @(Get-PreviousOrganizationDir)
 	$hooks = Get-Child $root 'hooks' (New-Object PSObject)
 	foreach ($property in @($hooks.PSObject.Properties)) {
 		if ($property.Value -is [System.Collections.IList]) {
 			$property.Value = @($property.Value | Where-Object { -not (Test-ManagedHook $_ $markers) })
-		}
-	}
-	if ($orgHooks) {
-		foreach ($eventProperty in @($orgHooks.PSObject.Properties)) {
-			$eventGroups = @()
-			$existing = $hooks.PSObject.Properties[$eventProperty.Name]
-			if ($existing) { $eventGroups = @($existing.Value) }
-			foreach ($group in @($eventProperty.Value)) {
-				if ((ConvertTo-PrettyJson $group 0).Contains($organizationDir)) { $eventGroups += $group }
-				else { [Console]::Error.WriteLine("settings-merge: skipped organization hook in $($eventProperty.Name) (its command must use `${AGENTIC_ORGANIZATION_DIR})") }
-			}
-			Set-Child $hooks $eventProperty.Name $eventGroups
 		}
 	}
 
@@ -275,11 +294,7 @@ function Update-Settings {
 #########################################################################
 function Update-ClaudeMd {
 	$claudeMd = "$claudeDir/CLAUDE.md"
-	$imports = @('@' + ("$agenticHome/user-setup/rules.md" -replace ' ', '\ '))
-	if ($organizationDir -and (Test-Path -LiteralPath "$organizationDir/rules.md" -PathType Leaf)) {
-		$imports += '@' + ("$organizationDir/rules.md" -replace ' ', '\ ')
-	}
-	$import = $imports -join "`n"
+	$import = '@' + ("$agenticHome/user-setup/rules.md" -replace ' ', '\ ')
 	$text = ''
 	if (Test-Path -LiteralPath $claudeMd -PathType Leaf) { $text = Read-Text $claudeMd }
 
@@ -304,9 +319,10 @@ function Update-ClaudeMd {
 
 
 #########################################################################
-# Install-Skills: copies the skills of both layers to <claude-dir>/skills;
-# removes skills installed before that are no longer provided and never
-# overwrites a skill the user created themselves
+# Install-Skills: copies the guideline skills to <claude-dir>/skills;
+# removes skills installed before that are no longer provided (also
+# organization skills of earlier versions) and never overwrites a skill
+# the user created themselves
 #########################################################################
 # compares two folders by relative file names and content; relative names come from -Name, so short (8.3) and
 # long spellings of the same folder compare equal
@@ -330,26 +346,22 @@ function Install-Skills {
 	$installed = 0; $unchanged = 0; $removed = 0
 	New-Item -ItemType Directory -Force -Path $skillsDir | Out-Null
 
-	foreach ($layer in @($agenticHome, $organizationDir)) {
-		if (-not $layer -or -not (Test-Path -LiteralPath "$layer/skills" -PathType Container)) { continue }
-		foreach ($skillSource in (Get-ChildItem -LiteralPath "$layer/skills" -Directory | Sort-Object Name)) {
-			$skillName = $skillSource.Name
-			if (-not (Test-Path -LiteralPath "$($skillSource.FullName)/SKILL.md" -PathType Leaf)) { continue }
-			if ($newManifest -ccontains $skillName) { continue }
-			$target = Join-Path $skillsDir $skillName
-			if ((Test-Path -LiteralPath $target) -and ($oldManifest -cnotcontains $skillName)) {
-				[Console]::Error.WriteLine("${lineHeader}Skipped skill ${skillName}: a skill with this name already exists and is not managed by the setup.")
-				continue
-			}
-			$newManifest += $skillName
-			if ((Test-Path -LiteralPath $target -PathType Container) -and (Test-SameFolder $skillSource.FullName (Resolve-Path -LiteralPath $target).ProviderPath)) {
-				$unchanged++
-				continue
-			}
-			if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }
-			Copy-Item -LiteralPath $skillSource.FullName -Destination $target -Recurse
-			$installed++
+	foreach ($skillSource in (Get-ChildItem -LiteralPath "$agenticHome/skills" -Directory | Sort-Object Name)) {
+		$skillName = $skillSource.Name
+		if (-not (Test-Path -LiteralPath "$($skillSource.FullName)/SKILL.md" -PathType Leaf)) { continue }
+		$target = Join-Path $skillsDir $skillName
+		if ((Test-Path -LiteralPath $target) -and ($oldManifest -cnotcontains $skillName)) {
+			[Console]::Error.WriteLine("${lineHeader}Skipped skill ${skillName}: a skill with this name already exists and is not managed by the setup.")
+			continue
 		}
+		$newManifest += $skillName
+		if ((Test-Path -LiteralPath $target -PathType Container) -and (Test-SameFolder $skillSource.FullName (Resolve-Path -LiteralPath $target).ProviderPath)) {
+			$unchanged++
+			continue
+		}
+		if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }
+		Copy-Item -LiteralPath $skillSource.FullName -Destination $target -Recurse
+		$installed++
 	}
 
 	foreach ($skillName in $oldManifest) {
@@ -368,11 +380,12 @@ function Install-Skills {
 # Write-Usage
 #########################################################################
 function Write-Usage {
-	Write-Host 'Usage: agentic-setup.bat [--claude-dir <dir>] [--organization <dir>] [--help]'
+	Write-Host 'Usage: agentic-setup.bat [--claude-dir <dir>] [--organization <dir>]... [--help]'
 	Write-Host ''
 	Write-Host 'Installs or updates the toolarium agentic-engineering setup in the'
 	Write-Host 'Claude Code user folder (default: $CLAUDE_CONFIG_DIR or ~/.claude).'
-	Write-Host 'The organization layer defaults to $CB_CUSTOM_RUNTIME_CONFIG_PATH/agentic.'
+	Write-Host '--organization adds the deny/ask rules of an organization agentic/'
+	Write-Host 'folder to those of the organization configs found automatically.'
 }
 
 
@@ -380,14 +393,15 @@ function Write-Usage {
 # main
 #########################################################################
 $claudeDir = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $HOME '.claude' }
-$organizationDir = ''
-if ($env:CB_CUSTOM_RUNTIME_CONFIG_PATH -and (Test-Path -LiteralPath "$env:CB_CUSTOM_RUNTIME_CONFIG_PATH/agentic" -PathType Container)) {
-	$organizationDir = "$env:CB_CUSTOM_RUNTIME_CONFIG_PATH/agentic"
-}
+$organizationDirs = @()
 for ($i = 0; $i -lt $args.Count; $i++) {
 	switch -CaseSensitive ($args[$i]) {
 		'--claude-dir' { $i++; $claudeDir = $args[$i] }
-		'--organization' { $i++; $organizationDir = $args[$i] }
+		'--organization' {
+			$i++
+			if (-not (Test-Path -LiteralPath $args[$i] -PathType Container)) { [Console]::Error.WriteLine("${lineHeader}Organization folder not found: $($args[$i])"); exit 1 }
+			$organizationDirs += $args[$i]
+		}
 		{ $_ -cin '-h', '--help' } { Write-Usage; exit 0 }
 		default { [Console]::Error.WriteLine("${lineHeader}Unknown parameter: $($args[$i])"); Write-Usage; exit 1 }
 	}
@@ -395,19 +409,16 @@ for ($i = 0; $i -lt $args.Count; $i++) {
 
 $agenticHome = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).ProviderPath -replace '\\', '/'
 if (-not (Test-Path -LiteralPath "$agenticHome/VERSION")) { [Console]::Error.WriteLine("${lineHeader}Invalid installation folder: $agenticHome"); exit 1 }
-if ($organizationDir) {
-	if (-not (Test-Path -LiteralPath $organizationDir -PathType Container)) { [Console]::Error.WriteLine("${lineHeader}Organization folder not found: $organizationDir"); exit 1 }
-	$organizationDir = (Resolve-Path -LiteralPath $organizationDir).ProviderPath -replace '\\', '/'
-}
 $agenticVersion = Get-Version "$agenticHome/VERSION"
 New-Item -ItemType Directory -Force -Path $claudeDir | Out-Null
+$foundOrganizationDirs = Find-OrganizationDirs
 
 Write-Host "${lineHeader}Set up toolarium agentic-engineering $agenticVersion in $claudeDir (without hooks: Git Bash not found)"
-if ($organizationDir) { Write-Host "${lineHeader}Organization layer: $organizationDir" }
+foreach ($orgDir in $foundOrganizationDirs) { Write-Host "${lineHeader}Organization deny/ask rules from: $orgDir" }
 if (-not (Update-Settings)) { exit 1 }
 Update-ClaudeMd
 Install-Skills
-Write-Text "$claudeDir/toolarium-agentic-engineering.properties" "version=$agenticVersion`nhome=$agenticHome`norganization=$organizationDir`ninstalled=$timestamp`n"
+Write-Text "$claudeDir/toolarium-agentic-engineering.properties" "version=$agenticVersion`nhome=$agenticHome`ninstalled=$timestamp`n"
 exit 0
 
 

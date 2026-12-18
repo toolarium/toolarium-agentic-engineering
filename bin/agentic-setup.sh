@@ -12,27 +12,31 @@
 
 
 # Installs or updates the toolarium agentic-engineering user setup for
-# Claude Code, pointing to this installation folder and, if present, to an
-# organization layer (the agentic/ folder of the cb organization config,
-# found via CB_CUSTOM_RUNTIME_CONFIG_PATH, or --organization <dir>):
-# - ~/.claude/CLAUDE.md: a managed block importing user-setup/rules.md and
-#   the organization's rules.md
+# Claude Code, pointing to this installation folder:
+# - ~/.claude/CLAUDE.md: a managed block importing user-setup/rules.md
 # - ~/.claude/settings.json: managed permission rules (user-setup/permissions.txt
-#   plus the organization's deny/ask rules), disabled auto/bypass modes,
-#   the credential, override and project-type hooks, and the organization's
-#   hooks.json (commands must use ${AGENTIC_ORGANIZATION_DIR})
-# - ~/.claude/skills: the guideline skills of both layers (on-demand loading)
+#   plus the deny/ask rules of all organization configs found), disabled
+#   auto/bypass modes, the credential, override, project-type, data-privacy
+#   and organization-hooks hooks
+# - ~/.claude/skills: the guideline skills (on-demand loading)
+# The organization layer (rules, skills, project types, hooks) is not
+# installed: the hooks resolve it per project at runtime. Only the deny/ask
+# rules can't be switched per project; the rules of every organization
+# config's agentic/permissions.txt are combined (CB_CUSTOM_RUNTIME_CONFIG_PATH,
+# the current version of every config in ~/.common-build/conf and
+# --organization <dir>), each with the general config it inherits
+# (parent/agentic).
 # Everything the user added themselves is kept; every changed file is
 # backed up with a timestamp first. Safe to run repeatedly.
 # Called by cb after installing a new version; can also be run manually.
 #
-# Usage: agentic-setup.sh [--claude-dir <dir>] [--organization <dir>] [--help]
+# Usage: agentic-setup.sh [--claude-dir <dir>] [--organization <dir>]... [--help]
 
 
 [ -z "$CB_LINEHEADER" ] && CB_LINEHEADER=".: "
 blockBegin="<!-- toolarium-agentic-engineering:begin (managed by agentic-setup.sh, do not edit) -->"
 blockEnd="<!-- toolarium-agentic-engineering:end -->"
-hookMarkers="hooks/block-credential-access.sh|hooks/check-override-recorded.sh|hooks/project-type-context.sh|hooks/data-privacy-pre-tool-use.sh|hooks/data-privacy-post-tool-use.sh"
+hookMarkers="hooks/block-credential-access.sh|hooks/check-override-recorded.sh|hooks/project-type-context.sh|hooks/data-privacy-pre-tool-use.sh|hooks/data-privacy-post-tool-use.sh|hooks/organization-hooks.sh"
 timestamp=$(date '+%Y%m%d-%H%M%S')
 
 
@@ -40,11 +44,12 @@ timestamp=$(date '+%Y%m%d-%H%M%S')
 # printUsage
 #########################################################################
 printUsage() {
-	echo "Usage: ${0##*/} [--claude-dir <dir>] [--organization <dir>] [--help]"
+	echo "Usage: ${0##*/} [--claude-dir <dir>] [--organization <dir>]... [--help]"
 	echo ""
 	echo "Installs or updates the toolarium agentic-engineering setup in the"
 	echo "Claude Code user folder (default: \$CLAUDE_CONFIG_DIR or ~/.claude)."
-	echo "The organization layer defaults to \$CB_CUSTOM_RUNTIME_CONFIG_PATH/agentic."
+	echo "--organization adds the deny/ask rules of an organization agentic/"
+	echo "folder to those of the organization configs found automatically."
 }
 
 
@@ -110,9 +115,6 @@ updateClaudeMd() {
 	claudeMd="$claudeDir/CLAUDE.md"
 	newClaudeMd=$(mktemp)
 	AGENTIC_IMPORTS=$(importLine "$agenticHome/user-setup/rules.md")
-	[ -n "$organizationDir" ] && [ -r "$organizationDir/rules.md" ] \
-		&& AGENTIC_IMPORTS="$AGENTIC_IMPORTS
-$(importLine "$organizationDir/rules.md")"
 	export AGENTIC_IMPORTS
 
 	if [ -f "$claudeMd" ] && grep -qF "$blockBegin" "$claudeMd"; then
@@ -133,18 +135,63 @@ $(importLine "$organizationDir/rules.md")"
 
 
 #########################################################################
-# writeManagedRules: prints the managed rules of both layers; the
-# organization may only add deny and ask rules
+# currentConfigVersion: prints the folder of the version cb currently uses
+# of a cb config folder ($1): the version of the newest <date>.tsp, else
+# version= of lastCheck.properties (older versions stay on disk)
+#########################################################################
+currentConfigVersion() {
+	tspFile=""
+	for file in "$1"/*.tsp; do [ -f "$file" ] && tspFile="$file"; done
+	if [ -n "$tspFile" ]; then
+		version=$(tr -d '\r' < "$tspFile" | awk 'NR == 1 { print $1 }')
+	else
+		version=$(tr -d '\r' < "$1/lastCheck.properties" 2>/dev/null | sed -n 's/^version=//p' | head -n 1)
+	fi
+	[ -n "$version" ] && [ -d "$1/$version" ] && printf '%s\n' "$1/$version"
+}
+
+
+#########################################################################
+# findOrganizationDirs: prints the agentic/ folders of all organization
+# configs found and of the general configs they inherit (parent/agentic),
+# one absolute path per line, without duplicates
+#########################################################################
+findOrganizationDirs() {
+	{
+		printf '%s\n' "$organizationDirs" | while IFS= read -r dir; do
+			[ -n "$dir" ] && printf '%s\n%s\n' "$dir" "$dir/../parent/agentic"
+		done
+		{
+			[ -n "$CB_CUSTOM_RUNTIME_CONFIG_PATH" ] && printf '%s\n' "$CB_CUSTOM_RUNTIME_CONFIG_PATH"
+			for config in "$HOME/.common-build/conf"/*/; do
+				[ -d "$config" ] && currentConfigVersion "${config%/}"
+			done
+		} | while IFS= read -r configDir; do
+			printf '%s\n%s\n' "$configDir/agentic" "$configDir/parent/agentic"
+		done
+	} | while IFS= read -r dir; do
+		[ -n "$dir" ] && [ -d "$dir" ] && absolutePath "$dir"
+	done | awk '!seen[$0]++'
+}
+
+
+#########################################################################
+# writeManagedRules: prints the managed rules: the base rules plus the
+# deny and ask rules of all organization configs (other rules are ignored)
 #########################################################################
 writeManagedRules() {
-	tr -d '\r' < "$agenticHome/user-setup/permissions.txt" | grep -Ev '^[[:space:]]*(#|$)'
-	[ -z "$organizationDir" ] || ! [ -r "$organizationDir/permissions.txt" ] && return 0
-	tr -d '\r' < "$organizationDir/permissions.txt" | grep -Ev '^[[:space:]]*(#|$)' | while IFS= read -r line; do
-		case "$line" in
-			deny\ *|ask\ *) printf '%s\n' "$line" ;;
-			*) echo "${CB_LINEHEADER}Ignored organization rule (only deny and ask are allowed): $line" >&2 ;;
-		esac
-	done
+	{
+		tr -d '\r' < "$agenticHome/user-setup/permissions.txt" | grep -Ev '^[[:space:]]*(#|$)'
+		printf '%s\n' "$foundOrganizationDirs" | while IFS= read -r orgDir; do
+			[ -n "$orgDir" ] && [ -r "$orgDir/permissions.txt" ] || continue
+			tr -d '\r' < "$orgDir/permissions.txt" | grep -Ev '^[[:space:]]*(#|$)' | while IFS= read -r line; do
+				case "$line" in
+					deny\ *|ask\ *) printf '%s\n' "$line" ;;
+					*) echo "${CB_LINEHEADER}Ignored organization rule (only deny and ask are allowed): $line" >&2 ;;
+				esac
+			done
+		done
+	} | awk '!seen[$0]++'
 	return 0
 }
 
@@ -162,12 +209,39 @@ writeManagedHooks() {
         {
           "type": "command",
           "command": "bash \\"$hookPath/project-type-context.sh\\"",
-          "statusMessage": "Adding project type guidelines"
+          "statusMessage": "Adding project type and organization guidelines"
+        }
+      ]
+    },
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "bash \\"$hookPath/organization-hooks.sh\\" SessionStart"
+        }
+      ]
+    }
+  ],
+  "UserPromptSubmit": [
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "bash \\"$hookPath/organization-hooks.sh\\" UserPromptSubmit"
         }
       ]
     }
   ],
   "PreToolUse": [
+    {
+      "matcher": "*",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "bash \\"$hookPath/organization-hooks.sh\\" PreToolUse"
+        }
+      ]
+    },
     {
       "matcher": "Bash|PowerShell|Monitor",
       "hooks": [
@@ -179,7 +253,7 @@ writeManagedHooks() {
       ]
     },
     {
-      "matcher": "Read|Edit|Write|Bash|Grep",
+      "matcher": "Read|Edit|Write|Bash|PowerShell|Monitor|Grep",
       "hooks": [
         {
           "type": "command",
@@ -201,12 +275,31 @@ writeManagedHooks() {
       ]
     },
     {
-      "matcher": "Edit|Write|Bash|Grep|Glob|WebFetch|WebSearch|mcp__.*",
+      "matcher": "Edit|Write|Bash|PowerShell|Monitor|Grep|Glob|WebFetch|WebSearch|mcp__.*",
       "hooks": [
         {
           "type": "command",
           "command": "bash \\"$hookPath/data-privacy-post-tool-use.sh\\"",
           "statusMessage": "Masking protected words in tool output"
+        }
+      ]
+    },
+    {
+      "matcher": "*",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "bash \\"$hookPath/organization-hooks.sh\\" PostToolUse"
+        }
+      ]
+    }
+  ],
+  "Stop": [
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "bash \\"$hookPath/organization-hooks.sh\\" Stop"
         }
       ]
     }
@@ -217,26 +310,9 @@ EOF
 
 
 #########################################################################
-# writeOrganizationHooks: prints the organization's hooks.json with
-# ${AGENTIC_ORGANIZATION_DIR} replaced by the organization folder
-#########################################################################
-writeOrganizationHooks() {
-	AGENTIC_ORGANIZATION_DIR_ESCAPED=$(printf '%s' "$organizationDir" | sed 's/\\/\\\\/g; s/"/\\"/g')
-	export AGENTIC_ORGANIZATION_DIR_ESCAPED
-	tr -d '\r' < "$organizationDir/hooks.json" | awk '
-		{
-			line = $0; out = ""
-			while ((start = index(line, "${AGENTIC_ORGANIZATION_DIR}")) > 0) {
-				out = out substr(line, 1, start - 1) ENVIRON["AGENTIC_ORGANIZATION_DIR_ESCAPED"]
-				line = substr(line, start + length("${AGENTIC_ORGANIZATION_DIR}"))
-			}
-			print out line
-		}'
-}
-
-
-#########################################################################
-# previousOrganizationDir: prints the organization folder of the last run
+# previousOrganizationDir: prints the organization folder that earlier
+# setups recorded (organization=), so the hooks they registered for it
+# can be removed
 #########################################################################
 previousOrganizationDir() {
 	[ -r "$claudeDir/toolarium-agentic-engineering.properties" ] \
@@ -252,36 +328,29 @@ updateSettings() {
 	managedFile="$claudeDir/toolarium-agentic-engineering.managed"
 	rulesFile=$(mktemp)
 	hooksFile=$(mktemp)
-	orgHooksFile=""
 	newSettings=$(mktemp)
 	emptySettings=$(mktemp)
 	writeManagedRules > "$rulesFile"
 	writeManagedHooks > "$hooksFile"
-	if [ -n "$organizationDir" ] && [ -r "$organizationDir/hooks.json" ]; then
-		orgHooksFile=$(mktemp)
-		writeOrganizationHooks > "$orgHooksFile"
-	fi
 
-	# hooks of the previous and the current organization folder are managed
+	# migration: hooks an earlier version registered for an organization
 	markers="$hookMarkers"
 	previousOrganization=$(previousOrganizationDir)
 	[ -n "$previousOrganization" ] && markers="$markers|$previousOrganization"
-	[ -n "$organizationDir" ] && markers="$markers|$organizationDir"
 
 	currentSettings="$settingsFile"
 	! [ -f "$settingsFile" ] && currentSettings="$emptySettings"
 	oldManaged=""
 	[ -f "$managedFile" ] && oldManaged="$managedFile"
 
-	if ! awk -v settingsFile="$currentSettings" -v managedFile="$rulesFile" \
+	if ! awk -v scriptName=settings-merge -v settingsFile="$currentSettings" -v managedFile="$rulesFile" \
 			-v oldManagedFile="$oldManaged" -v hooksFile="$hooksFile" -v hookMarkers="$markers" \
-			-v orgHooksFile="$orgHooksFile" -v orgMarker="$organizationDir" \
-			-f "$agenticHome/bin/include/settings-merge.awk" > "$newSettings"; then
+			-f "$agenticHome/bin/include/json.awk" -f "$agenticHome/bin/include/settings-merge.awk" > "$newSettings"; then
 		echo "${CB_LINEHEADER}Could not merge $settingsFile, nothing changed." >&2
-		rm -f "$rulesFile" "$hooksFile" "$orgHooksFile" "$newSettings" "$emptySettings"
+		rm -f "$rulesFile" "$hooksFile" "$newSettings" "$emptySettings"
 		return 1
 	fi
-	rm -f "$hooksFile" "$orgHooksFile" "$emptySettings"
+	rm -f "$hooksFile" "$emptySettings"
 	replaceIfChanged "$newSettings" "$settingsFile" || { rm -f "$rulesFile"; return 1; }
 	mv "$rulesFile" "$managedFile"
 	return 0
@@ -289,9 +358,10 @@ updateSettings() {
 
 
 #########################################################################
-# installSkills: copies the skills of both layers to <claude-dir>/skills;
-# removes skills installed before that are no longer provided and never
-# overwrites a skill the user created themselves
+# installSkills: copies the guideline skills to <claude-dir>/skills;
+# removes skills installed before that are no longer provided (also
+# organization skills of earlier versions) and never overwrites a skill
+# the user created themselves
 #########################################################################
 installSkills() {
 	skillsDir="$claudeDir/skills"
@@ -300,24 +370,20 @@ installSkills() {
 	installed=0; unchanged=0; removed=0
 	mkdir -p "$skillsDir" || return 1
 
-	for layer in "$agenticHome" "$organizationDir"; do
-		[ -z "$layer" ] || ! [ -d "$layer/skills" ] && continue
-		for skillSource in "$layer"/skills/*/; do
-			skillName=$(basename "$skillSource")
-			! [ -f "$skillSource/SKILL.md" ] && continue
-			grep -qxF "$skillName" "$newManifest" && continue
-			if [ -e "$skillsDir/$skillName" ] && ! grep -qxF "$skillName" "$skillsManifest" 2>/dev/null; then
-				echo "${CB_LINEHEADER}Skipped skill $skillName: a skill with this name already exists and is not managed by the setup." >&2
-				continue
-			fi
-			echo "$skillName" >> "$newManifest"
-			if [ -d "$skillsDir/$skillName" ] && diff -r -q "$skillSource" "$skillsDir/$skillName" > /dev/null 2>&1; then
-				unchanged=$((unchanged + 1))
-				continue
-			fi
-			rm -rf "${skillsDir:?}/$skillName" && cp -r "$skillSource" "$skillsDir/$skillName" || return 1
-			installed=$((installed + 1))
-		done
+	for skillSource in "$agenticHome"/skills/*/; do
+		skillName=$(basename "$skillSource")
+		! [ -f "$skillSource/SKILL.md" ] && continue
+		if [ -e "$skillsDir/$skillName" ] && ! grep -qxF "$skillName" "$skillsManifest" 2>/dev/null; then
+			echo "${CB_LINEHEADER}Skipped skill $skillName: a skill with this name already exists and is not managed by the setup." >&2
+			continue
+		fi
+		echo "$skillName" >> "$newManifest"
+		if [ -d "$skillsDir/$skillName" ] && diff -r -q "$skillSource" "$skillsDir/$skillName" > /dev/null 2>&1; then
+			unchanged=$((unchanged + 1))
+			continue
+		fi
+		rm -rf "${skillsDir:?}/$skillName" && cp -r "$skillSource" "$skillsDir/$skillName" || return 1
+		installed=$((installed + 1))
 	done
 
 	if [ -f "$skillsManifest" ]; then
@@ -332,13 +398,12 @@ installSkills() {
 
 
 #########################################################################
-# writeProperties: records the installed version and layers
+# writeProperties: records the installed version and folder
 #########################################################################
 writeProperties() {
 	{
 		echo "version=$agenticVersion"
 		echo "home=$agenticHome"
-		echo "organization=$organizationDir"
 		echo "installed=$timestamp"
 	} > "$claudeDir/toolarium-agentic-engineering.properties"
 }
@@ -348,12 +413,14 @@ writeProperties() {
 # main
 #########################################################################
 claudeDir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
-organizationDir=""
-[ -n "$CB_CUSTOM_RUNTIME_CONFIG_PATH" ] && [ -d "$CB_CUSTOM_RUNTIME_CONFIG_PATH/agentic" ] && organizationDir="$CB_CUSTOM_RUNTIME_CONFIG_PATH/agentic"
+organizationDirs=""
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--claude-dir) shift; claudeDir="$1" ;;
-		--organization) shift; organizationDir="$1" ;;
+		--organization) shift
+			! [ -d "$1" ] && echo "${CB_LINEHEADER}Organization folder not found: $1" >&2 && exit 1
+			organizationDirs="$organizationDirs$1
+" ;;
 		-h|--help) printUsage; exit 0 ;;
 		*) echo "${CB_LINEHEADER}Unknown parameter: $1" >&2; printUsage; exit 1 ;;
 	esac
@@ -362,15 +429,14 @@ done
 
 agenticHome=$(absolutePath "$(dirname "$0")/..")
 ! [ -r "$agenticHome/VERSION" ] && echo "${CB_LINEHEADER}Invalid installation folder: $agenticHome" >&2 && exit 1
-if [ -n "$organizationDir" ]; then
-	! [ -d "$organizationDir" ] && echo "${CB_LINEHEADER}Organization folder not found: $organizationDir" >&2 && exit 1
-	organizationDir=$(absolutePath "$organizationDir")
-fi
 agenticVersion=$(readVersion "$agenticHome/VERSION")
 mkdir -p "$claudeDir" || exit 1
+foundOrganizationDirs=$(findOrganizationDirs)
 
 echo "${CB_LINEHEADER}Set up toolarium agentic-engineering $agenticVersion in $claudeDir"
-[ -n "$organizationDir" ] && echo "${CB_LINEHEADER}Organization layer: $organizationDir"
+printf '%s\n' "$foundOrganizationDirs" | while IFS= read -r orgDir; do
+	[ -n "$orgDir" ] && echo "${CB_LINEHEADER}Organization deny/ask rules from: $orgDir"
+done
 updateSettings || exit 1
 updateClaudeMd || exit 1
 installSkills || exit 1

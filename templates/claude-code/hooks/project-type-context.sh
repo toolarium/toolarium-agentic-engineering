@@ -11,23 +11,30 @@
 #########################################################################
 
 
-# Claude Code SessionStart hook: reads projectType from gradle.properties
-# and adds the short list of relevant guideline skills to the session
-# context (no project file is changed; the skills load only when needed).
-# - quarkus with quarkus-jdbc or quarkus-liquibase in build.gradle is
-#   treated as quarkus-database; the deprecated type docker as container
-# - lists: <home>/project-types/<type>.txt, plus the organization layer
-#   <organization>/project-types/<type>.txt; "include <type>" reuses a list
-# - the organization folder comes from AGENTIC_ORGANIZATION_DIR or the
-#   organization= entry written by agentic-setup.sh
+# Claude Code SessionStart hook: adds the project's guidelines to the
+# session context (no project file is changed; skills load only when needed):
+# - project type: reads projectType from gradle.properties and lists the
+#   relevant guideline skills; quarkus with quarkus-jdbc or
+#   quarkus-liquibase in build.gradle is treated as quarkus-database, the
+#   deprecated type docker as container
+# - lists: <home>/project-types/<type>.txt, plus the general and the
+#   organization layer <layer>/project-types/<type>.txt; "include <type>"
+#   reuses a list
+# - organization layer: the agentic/ folder of the project's cb organization
+#   config (include/organization-common.sh) and of the general config it
+#   inherits (parent/agentic); adds their rules.md (general first) and lists
+#   their skills with description and path (they are read, not installed);
+#   an organization skill replaces a general skill of the same name
 # - switched off by hooks=off in .toolarium-agentic-engineering, only
 #   together with a recorded Overrides entry
 # Reads the hook input JSON from stdin; requires no jq.
 
 
-agenticHome=$(cd "$(dirname "$0")/../../.." 2>/dev/null && pwd)
-claudeDir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+hookDir=$(cd "$(dirname "$0")" 2>/dev/null && pwd)
+agenticHome=$(cd "$hookDir/../../.." 2>/dev/null && pwd)
+tmpDir="${TMPDIR:-/tmp}"
 maxIncludeDepth=5
+. "$hookDir/include/organization-common.sh"
 
 
 #########################################################################
@@ -58,22 +65,11 @@ readProjectType() {
 
 
 #########################################################################
-# organizationDir: prints the organization layer folder, if any
-#########################################################################
-organizationDir() {
-	orgDir="$AGENTIC_ORGANIZATION_DIR"
-	[ -z "$orgDir" ] && [ -r "$claudeDir/toolarium-agentic-engineering.properties" ] \
-		&& orgDir=$(tr -d '\r' < "$claudeDir/toolarium-agentic-engineering.properties" | grep '^organization=' | cut -d= -f2-)
-	[ -n "$orgDir" ] && [ -d "$orgDir" ] && printf '%s' "$orgDir"
-}
-
-
-#########################################################################
 # listSkills: prints the skills of a type from all layers, resolving includes
 #########################################################################
 listSkills() {
 	[ "$2" -gt $maxIncludeDepth ] && return
-	for layer in "$agenticHome" "$orgDir"; do
+	for layer in "$agenticHome" "$parentDir" "$orgDir"; do
 		[ -z "$layer" ] || ! [ -r "$layer/project-types/$1.txt" ] && continue
 		tr -d '\r' < "$layer/project-types/$1.txt" | grep -Ev '^[[:space:]]*(#|$)' | while IFS= read -r entry; do
 			case "$entry" in
@@ -86,22 +82,107 @@ listSkills() {
 
 
 #########################################################################
+# projectTypeContext: prints the project type and its skills, if any
+#########################################################################
+projectTypeContext() {
+	projectType=$(readProjectType)
+	[ -z "$projectType" ] && return
+	skills=$(listSkills "$projectType" 0 | awk '!seen[$0]++' | paste -sd, - | sed 's/,/, /g')
+	[ -z "$skills" ] && return
+	printf 'Project type: %s (projectType in gradle.properties). Relevant guideline skills for this project: %s. Load a skill as soon as the task touches its topic.\n' "$projectType" "$skills"
+}
+
+
+#########################################################################
+# skillDescription: prints the description of a SKILL.md front matter
+# (single line or a folded/literal block)
+#########################################################################
+skillDescription() {
+	tr -d '\r' < "$1" | awk '
+		NR == 1 && $0 != "---" { exit }
+		NR > 1 && $0 == "---" { exit }
+		inBlock && /^[ \t]+/ { sub(/^[ \t]+/, ""); text = text (text == "" ? "" : " ") $0; next }
+		inBlock { exit }
+		/^description:/ {
+			value = $0; sub(/^description:[ \t]*/, "", value)
+			if (value ~ /^[>|][-+]?$/ || value == "") { inBlock = 1; next }
+			gsub(/^["\047]|["\047]$/, "", value); text = value; exit
+		}
+		END { print text }'
+}
+
+
+#########################################################################
+# layerRules: prints the rules.md of a layer ($1) with a heading ($2)
+#########################################################################
+layerRules() {
+	[ -n "$1" ] && [ -s "$1/rules.md" ] || return
+	printf '\n%s (%s):\n' "$2" "$1/rules.md"
+	tr -d '\r' < "$1/rules.md"
+	echo ""
+}
+
+
+#########################################################################
+# layerSkills: prints the skills of a layer ($1) as list entries, except
+# those named in $2 (one name per line)
+#########################################################################
+layerSkills() {
+	[ -n "$1" ] || return
+	for skillFile in "$1"/skills/*/SKILL.md; do
+		[ -r "$skillFile" ] || continue
+		skillName=$(basename "$(dirname "$skillFile")")
+		printf '%s\n' "$2" | grep -qxF "$skillName" && continue
+		printf -- '- %s: %s (%s)\n' "$skillName" "$(skillDescription "$skillFile")" "$skillFile"
+	done
+}
+
+
+#########################################################################
+# organizationContext: prints the rules and skills of the general and the
+# organization layer, if any
+#########################################################################
+organizationContext() {
+	[ -z "$parentDir" ] && [ -z "$orgDir" ] && return
+	layerRules "$parentDir" "General rules of the organization"
+	layerRules "$orgDir" "Organization rules"
+	orgSkillNames=""
+	[ -n "$orgDir" ] && for skillFile in "$orgDir"/skills/*/SKILL.md; do
+		[ -r "$skillFile" ] && orgSkillNames="$orgSkillNames$(basename "$(dirname "$skillFile")")
+"
+	done
+	skillList="$(layerSkills "$parentDir" "$orgSkillNames"; layerSkills "$orgDir" "")"
+	[ -z "$skillList" ] && return
+	skillList="$skillList
+"
+	printf '\nOrganization skills: they are not installed as skills; read the SKILL.md of a skill as soon as the task touches its topic (also when it is listed above):\n%s' "$skillList"
+}
+
+
+#########################################################################
+# jsonText: escapes stdin for use inside a JSON string
+#########################################################################
+jsonText() {
+	awk '
+		{ gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); text = text (NR > 1 ? "\\n" : "") $0 }
+		END { printf "%s", text }'
+}
+
+
+#########################################################################
 # main
 #########################################################################
 projectDir=$(printf '%s' "${CLAUDE_PROJECT_DIR:-$PWD}" | sed 's/\\/\//g')
 cat > /dev/null
 optedOut && exit 0
 
-projectType=$(readProjectType)
-[ -z "$projectType" ] && exit 0
-orgDir=$(organizationDir)
+organizationConfig=$(organizationConfigPath)
+orgDir=$(organizationAgenticDir "$organizationConfig")
+parentDir=$(parentAgenticDir "$organizationConfig")
+context=$({ projectTypeContext; organizationContext; } | sed '/./,$!d')
+[ -z "$context" ] && exit 0
 
-skills=$(listSkills "$projectType" 0 | awk '!seen[$0]++' | paste -sd, - | sed 's/,/, /g')
-[ -z "$skills" ] && exit 0
-
-context="Project type: $projectType (projectType in gradle.properties). Relevant guideline skills for this project: $skills. Load a skill as soon as the task touches its topic."
-context=$(printf '%s' "$context" | sed 's/\\/\\\\/g; s/"/\\"/g')
-printf '{"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "%s"}}\n' "$context"
+printf '{"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "%s"}}\n' "$(printf '%s' "$context" | jsonText)"
 exit 0
 
 

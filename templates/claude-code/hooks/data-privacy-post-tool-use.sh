@@ -15,7 +15,8 @@
 # - Write, Edit: safety net after the pre-hook — replaces any remaining
 #   token in the written file by its original text and removes the
 #   session's masked temp copies
-# - any other tool (Bash, Grep, Glob, WebFetch, WebSearch, MCP tools):
+# - any other tool (Bash, PowerShell, Monitor, Grep, Glob, WebFetch,
+#   WebSearch, MCP tools):
 #   replaces protected words in the tool output by their tokens before
 #   Claude sees it (updatedToolOutput, same structure as the original)
 # Reads the hook input JSON from stdin; requires no jq.

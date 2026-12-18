@@ -22,13 +22,16 @@
 #   corporate for corp
 # - tokens are restored wherever they occur (they are unique)
 # - word lists: custom-data-protection-words.txt, one word per line; the
-#   organization's list and the project's own list are combined
-# - key: custom-data-protection-key.txt next to the word list (shared by the
-#   organization), else a local key generated once in the Claude folder
+#   lists of the organization, of the general config it inherits (parent/)
+#   and of the project are combined
+# - key: custom-data-protection-key.txt next to a word list (organization,
+#   then general config, then project), else a local key generated once in
+#   the Claude folder
 # - lookup: $TMPDIR/claude-privacy-<session>.map (token<TAB>text)
 # Expects: hookInput, projectDir, tmpDir, claudeDir, hookName.
 
 
+. "$(dirname "${BASH_SOURCE[0]}")/organization-common.sh"
 wordListName="custom-data-protection-words.txt"
 keyName="custom-data-protection-key.txt"
 tokenPattern='p_[0-9a-f]{12}'
@@ -121,39 +124,35 @@ optedOut() {
 
 
 #########################################################################
-# findPrivacyFile: prints the path of a privacy file (word list or key):
-# cb organization config conf/, organization layer ../conf/, project
+# findPrivacyFiles: prints the readable copies of a privacy file (word list
+# or key), one path per line, in this order: conf/ of the project's cb
+# organization config (see organization-common.sh), conf/ of the general
+# config it inherits (parent/conf), the project's conf/
 #########################################################################
-findPrivacyFile() {
-	if [ -n "$CB_CUSTOM_RUNTIME_CONFIG_PATH" ] && [ -r "$CB_CUSTOM_RUNTIME_CONFIG_PATH/conf/$1" ]; then
-		printf '%s' "$CB_CUSTOM_RUNTIME_CONFIG_PATH/conf/$1"; return
+findPrivacyFiles() {
+	[ -z "${organizationConfig+set}" ] && organizationConfig=$(organizationConfigPath)
+	if [ -n "$organizationConfig" ]; then
+		[ -r "$organizationConfig/conf/$1" ] && printf '%s\n' "$organizationConfig/conf/$1"
+		[ -r "$organizationConfig/parent/conf/$1" ] && printf '%s\n' "$organizationConfig/parent/conf/$1"
 	fi
-	if [ -r "$claudeDir/toolarium-agentic-engineering.properties" ]; then
-		organizationDir=$(tr -d '\r' < "$claudeDir/toolarium-agentic-engineering.properties" | grep '^organization=' | cut -d= -f2-)
-		if [ -n "$organizationDir" ] && [ -r "$organizationDir/../conf/$1" ]; then
-			printf '%s' "$organizationDir/../conf/$1"; return
-		fi
-	fi
-	[ -r "$projectDir/conf/$1" ] && printf '%s' "$projectDir/conf/$1"
+	[ -r "$projectDir/conf/$1" ] && printf '%s\n' "$projectDir/conf/$1"
 }
 
 
 #########################################################################
-# findWordLists: prints all word lists, one path per line: the
-# organization's (as findPrivacyFile) plus the project's own
+# findWordLists: prints all word lists, one path per line (they are combined)
 #########################################################################
 findWordLists() {
-	organizationList=$(projectDir="" findPrivacyFile "$wordListName")
-	[ -n "$organizationList" ] && printf '%s\n' "$organizationList"
-	[ -r "$projectDir/conf/$wordListName" ] && printf '%s\n' "$projectDir/conf/$wordListName"
+	findPrivacyFiles "$wordListName"
 }
 
 
 #########################################################################
-# privacyKey: prints the secret key (organization key or local key)
+# privacyKey: prints the secret key (the first key of findPrivacyFiles,
+# else the local key)
 #########################################################################
 privacyKey() {
-	keyFile=$(findPrivacyFile "$keyName")
+	keyFile=$(findPrivacyFiles "$keyName" | head -n 1)
 	if [ -z "$keyFile" ]; then
 		keyFile="$claudeDir/toolarium-data-privacy.key"
 		if ! [ -s "$keyFile" ]; then

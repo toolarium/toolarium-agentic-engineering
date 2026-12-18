@@ -52,7 +52,7 @@ jsonEscape() {
 isValidJson() {
 	printf '{}' > "$TMPDIR/.empty-hooks.json"
 	awk -v settingsFile="$1" -v managedFile=/dev/null -v hooksFile="$TMPDIR/.empty-hooks.json" -v hookMarkers=none \
-		-f "$SRC_ROOT/bin/include/settings-merge.awk" > /dev/null 2>&1
+		-f "$SRC_ROOT/bin/include/json.awk" -f "$SRC_ROOT/bin/include/settings-merge.awk" > /dev/null 2>&1
 }
 
 

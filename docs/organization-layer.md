@@ -1,13 +1,25 @@
 # Organization layer
 
-An organization adds its own rules, permissions, guidelines and project types on top of this repository — without
-forking it. The setup combines three layers; each layer only adds to the one below and never weakens it:
+An organization adds its own rules, permissions, guidelines, project types and hooks on top of this repository —
+without forking it. The layers are combined; each layer only adds to the one below and never weakens it:
 
 | Layer | Contains | Lives in |
 |---|---|---|
 | 1. toolarium-agentic-engineering | generic rules, permissions, hooks, guideline skills, project-type lists | this repository, installed by `cb --install agentic-engineering` |
-| 2. Organization | organization rules, additional deny/ask rules, organization skills, project-type lists | the `agentic/` folder of the organization's cb organization config |
-| 3. Project | `AGENTS.md` / `CLAUDE.md`, project settings, Overrides | the project repository |
+| 2. General config (optional) | the same as layer 3, shared by several organizations | its own repository, fetched into `parent/` of each organization config that inherits it (see [Inheriting a general config](#inheriting-a-general-config-parent)) |
+| 3. Organization | organization rules, additional deny/ask rules, organization skills, project-type lists, hooks | the `agentic/` folder of the organization's cb organization config |
+| 4. Project | `AGENTS.md` / `CLAUDE.md`, project settings, Overrides | the project repository |
+
+## One organization per project
+
+cb selects the organization config **per project**: it matches the project's git remote URL against the patterns in
+`~/.common-build/conf/.cb-custom-config` (longest match wins), the same way common-gradle-build does on every build.
+One user can work for several organizations side by side.
+
+The organization layer is therefore **not installed** into `~/.claude`. The hooks resolve it at runtime: they run
+`cb --setenv` in the project folder and use `$CB_CUSTOM_RUNTIME_CONFIG_PATH/agentic` (cached per project for 8 hours;
+without cb, `CB_CUSTOM_RUNTIME_CONFIG_PATH` of the environment is used). The only exception are the deny/ask rules,
+see `permissions.txt` below.
 
 ## Layout of the `agentic/` folder
 
@@ -18,7 +30,7 @@ agentic/
   rules.md              ← always loaded: short organization rules (keep it lean)
   permissions.txt       ← additional rules, one per line: deny <rule> | ask <rule>
   skills/
-    <name>/SKILL.md     ← organization guidelines, loaded only when the task needs them
+    <name>/SKILL.md     ← organization guidelines, read only when the task needs them
   project-types/
     <type>.txt          ← skills relevant for a project type; "include <type>" reuses a list
   hooks.json            ← organization hooks, same format as "hooks" in settings.json
@@ -29,22 +41,39 @@ All parts are optional. Next to `agentic/`, the organization's `conf/` folder ca
 `custom-data-protection-words.txt` (protected words) and `custom-data-protection-key.txt` (shared token key); see
 [Data privacy](../README.md#data-privacy).
 
-- **`rules.md`** is imported into `~/.claude/CLAUDE.md` after the base rules and loaded in every session — keep it to
-  the few rules that must always be present.
+- **`rules.md`** is added to the session context at session start (by the `project-type-context` hook) for projects
+  of the organization — keep it to the few rules that must always be present.
 - **`permissions.txt`** may only contain `deny` and `ask` rules; other lines are ignored with a warning. An
-  organization can tighten the base, never loosen it.
-- **`skills/`** are installed into `~/.claude/skills/`. Write a precise `description` (what the skill covers and
-  *when* to use it): only the description is loaded up front, the body when the task matches. Prefix skill names
-  with the organization (e.g. `acme-event-client`) to avoid collisions.
+  organization can tighten the base, never loosen it. Claude Code's permission rules in `~/.claude/settings.json`
+  apply to every project and can't be switched per project, so the setup combines the deny/ask rules of **all**
+  organization configs it finds: `$CB_CUSTOM_RUNTIME_CONFIG_PATH/agentic`, the current version of every config in
+  `~/.common-build/conf/` and every `--organization <dir>`, each with the `parent/agentic` of its general config. A
+  rule of one organization therefore also applies in the projects of another one. cb keeps older versions of a
+  config on disk; only the version cb currently uses counts (the newest `<date>.tsp`, else `version=` in
+  `lastCheck.properties`).
+- **`skills/`** are not installed. At session start, the hook lists the organization's skills with their
+  `description` and the path of their `SKILL.md`; Claude reads a skill when the task touches its topic. Write a
+  precise `description` (what the skill covers and *when* to use it). Prefix skill names with the organization
+  (e.g. `acme-event-client`).
 - **`project-types/<type>.txt`** adds the organization's skills to a project type. The organization list is combined
   with the base list `project-types/<type>.txt`; `include <type>` reuses another type's list (for example
   `quarkus-database` includes `quarkus`).
-
-- **`hooks.json`** registers the organization's hooks in `~/.claude/settings.json`. Commands must reference their
-  scripts through `${AGENTIC_ORGANIZATION_DIR}`, which the setup replaces with the organization folder; hook groups
-  without it are skipped with a warning. On every run, the hooks of the previous organization version are removed
-  and the current ones added — no duplicates. The PowerShell setup (Windows without Git Bash) registers organization
-  hooks too; set Claude Code's `"shell": "powershell"` on a hook that must run without Bash.
+- **`hooks.json`** holds the organization's hooks, in the same format as `"hooks"` in `settings.json`. They are not
+  registered in `settings.json`: the `organization-hooks` dispatcher hook, registered once per event, runs the
+  matching hooks of the project's organization.
+  - Supported events: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Stop`.
+  - `matcher` is a regular expression that must match the whole tool name (`PreToolUse`, `PostToolUse`) or the
+    session source (`SessionStart`); missing, `""` or `*` match everything. Only `"type": "command"` is supported;
+    `timeout` and `shell` are ignored (each command runs with `bash`).
+  - Each command runs in the project folder, gets the hook input on stdin and `AGENTIC_ORGANIZATION_DIR` (the
+    `agentic/` folder its `hooks.json` belongs to) in the environment — reference scripts as
+    `${AGENTIC_ORGANIZATION_DIR}/hooks/<name>.sh`.
+  - Exit code 2 blocks (stderr is passed on) and stops the remaining hooks of the event; other non-zero exit codes
+    are reported on stderr.
+  - Output: the first JSON output is passed on to Claude Code; further JSON output is dropped with a warning, so
+    let only one hook per event return JSON. Plain text output is combined and passed on if no hook printed JSON.
+  - The project opt-out (`hooks=off` in `.toolarium-agentic-engineering` with an Overrides row) also switches the
+    organization hooks off.
 
 Example `agentic/hooks.json`:
 
@@ -54,15 +83,12 @@ Example `agentic/hooks.json`:
     {
       "matcher": "Read",
       "hooks": [
-        { "type": "command", "command": "bash \"${AGENTIC_ORGANIZATION_DIR}/hooks/data-privacy-pre-tool-use.sh\"" }
+        { "type": "command", "command": "bash \"${AGENTIC_ORGANIZATION_DIR}/hooks/check-read.sh\"" }
       ]
     }
   ]
 }
 ```
-
-Organization hooks should honor the project opt-out (`hooks=off` in `.toolarium-agentic-engineering` together with an
-Overrides row) themselves — see `optedOut()` in the toolarium hooks for a ready-made check.
 
 Example `agentic/project-types/quarkus.txt`:
 
@@ -73,34 +99,69 @@ acme-permission-client
 acme-quarkus-application-properties
 ```
 
+## Inheriting a general config (`parent/`)
+
+Several organizations can share a general config (e.g. a group of companies). It is a git repository with the same
+layout as an organization config (`agentic/`, `conf/`). cb fetches only the one config a project matches, so the
+organization fetches its general config itself, from its own `bin/cb-custom.sh` and `bin/cb-custom.bat`. cb calls
+them with `custom-config-update-end` after each update check; the cb sample scripts already route it to
+`customConfigUpdateEnd` (sh) and `:CUSTOM_CONFIG_UPDATE_END` (bat), so only their body is filled in:
+
+```bash
+customConfigUpdateEnd() {
+	agenticBin="$CB_HOME/current/agentic-engineering/bin"
+	[ -f "$agenticBin/agentic-parent-update.sh" ] && bash "$agenticBin/agentic-parent-update.sh" "https://git.example.com/group/general-config.git"
+	[ -f "$agenticBin/agentic-setup.sh" ] && bash "$agenticBin/agentic-setup.sh"
+	return 0
+}
+```
+
+```bat
+:CUSTOM_CONFIG_UPDATE_END
+set "AGENTIC_BIN=%CB_HOME%\current\agentic-engineering\bin"
+if exist "%AGENTIC_BIN%\agentic-parent-update.bat" call "%AGENTIC_BIN%\agentic-parent-update.bat" https://git.example.com/group/general-config.git
+if exist "%AGENTIC_BIN%\agentic-setup.bat" call "%AGENTIC_BIN%\agentic-setup.bat"
+goto CUSTOM_END
+```
+
+The setup call is optional; it applies changed deny/ask rules right away (see below).
+
+`agentic-parent-update` clones the general config (depth 1) into `$CB_CUSTOM_RUNTIME_CONFIG_PATH/parent/`. It swaps
+the new copy in only after a successful fetch, keeps the previous copy otherwise, and never fails the caller. Only
+one level is supported: a `parent/` folder inside the general config is ignored.
+
+How the general config is combined with the organization:
+
+| Part | Combined |
+|---|---|
+| `rules.md` | both added, the general rules first |
+| `skills/` | both listed; an organization skill replaces a general skill of the same name |
+| `project-types/<type>.txt` | base, general and organization lists combined |
+| `hooks.json` | both run, the general hooks first, each with its own `AGENTIC_ORGANIZATION_DIR` |
+| `permissions.txt` | part of the union at install time (see above) |
+| `conf/custom-data-protection-words.txt` | organization, general and project lists combined |
+| `conf/custom-data-protection-key.txt` | the first one found: organization, general, project, else the local key |
+
 ## How the layers are activated
 
 1. `cb --install agentic-engineering` installs layer 1 and runs the setup.
-2. The setup finds the organization layer at `$CB_CUSTOM_RUNTIME_CONFIG_PATH/agentic` (set by cb for the active
-   organization config version); without cb, pass it explicitly: `bin/agentic-setup.sh --organization <dir>`.
-3. When cb updates the organization config, the organization re-runs the setup from its own `bin/cb-custom.sh`
-   (lifecycle hook `custom-config-update-end`), so new organization rules and skills arrive automatically. A function
-   plus one line in the hook dispatcher of `cb-custom.sh` (Windows: the same in `cb-custom.bat`, calling
-   `bin\agentic-setup.bat`):
+2. At the start of every session, the `project-type-context` hook resolves the project's organization and adds its
+   `rules.md`, its skills (description and path) and the relevant skills of the project type of both layers to the
+   context — a few hundred tokens instead of the full guidelines. During the session, `organization-hooks` runs the
+   organization's hooks and the data-privacy hooks use the organization's `conf/` folder.
+3. New or changed organization deny/ask rules need a new setup run. cb runs it after installing a new version; to
+   pick up organization changes right away, the organization can run it from its `bin/cb-custom.sh` and
+   `bin/cb-custom.bat` in `customConfigUpdateEnd` / `:CUSTOM_CONFIG_UPDATE_END` (lifecycle hook
+   `custom-config-update-end`), as in the example of [Inheriting a general config](#inheriting-a-general-config-parent)
+   — without the `agentic-parent-update` line if there is no general config.
 
-```bash
-customAgenticSetup() {
-	agenticSetup="$CB_HOME/current/agentic-engineering/bin/agentic-setup.sh"
-	[ -f "$agenticSetup" ] && [ -d "$CB_CUSTOM_RUNTIME_CONFIG_PATH/agentic" ] \
-		&& bash "$agenticSetup" --organization "$CB_CUSTOM_RUNTIME_CONFIG_PATH/agentic"
-	return 0
-}
+   Checked against the common-build source (`bin/cb`, `bin/include/update-cb-custom-home.sh`; last verified
+   2026-12-18), not yet in a live run: cb keeps each config in `~/.common-build/conf/<host>@<port>_<path>/<version>/`
+   (`CB_CUSTOM_RUNTIME_CONFIG_PATH` is the version folder), keeps older versions, and `cb --setenv` selects the config
+   by the git remote of the current folder without fetching.
 
-# in the dispatcher (case "$1" in ...):
-	custom-config-update-end) shift; customAgenticSetup "$@"; return 0;;
-```
-
-   Not yet verified against a live cb run: whether `CB_CUSTOM_RUNTIME_CONFIG_PATH` already points to the new version
-   when `custom-config-update-end` fires.
-
-At the start of every session, the `project-type-context` hook reads `projectType` from the project's
-`gradle.properties` and adds only the names of the relevant skills of both layers to the context — a few hundred
-tokens instead of the full guidelines.
+Without Git Bash (Windows, PowerShell setup), no hooks are registered, so only the organization's deny/ask rules are
+active.
 
 ## Why skills instead of imports
 
@@ -120,14 +181,14 @@ For an organization that today imports guidelines from type files (`types/<type>
 | `types/<type>.md` (list of imports) | `project-types/<type>.txt` listing only the organization's skills; the base list is combined automatically |
 | skills (`skills/<name>/`) | `skills/<name>/` unchanged |
 | short, always-relevant rules (e.g. data privacy summary) | `rules.md` |
-| a script that writes project `CLAUDE.md` files, plugin registration | not needed any more — skills are installed by the setup, project types are added by the hook without changing project files |
-| hooks registered manually in `~/.claude/settings.json` (e.g. data-privacy hooks) | `hooks.json` plus the scripts in `hooks/`, referenced through `${AGENTIC_ORGANIZATION_DIR}` |
+| a script that writes project `CLAUDE.md` files, plugin registration | not needed any more — the hooks add rules, skills and project types per project without changing project files |
+| hooks registered manually in `~/.claude/settings.json` (e.g. data-privacy hooks) | `hooks.json` plus the scripts in `hooks/`, referenced through `${AGENTIC_ORGANIZATION_DIR}`; drop hooks layer 1 already provides (e.g. data privacy) |
 
 ## Testing organization hooks
 
-1. **Registration** — run the setup against a test Claude folder and check `settings.json`. Without cb, pass the
-   `agentic/` folder of your organization config project explicitly (with cb it is found automatically):
-   `bin/agentic-setup.sh --claude-dir /tmp/claude-test --organization /path/to/acme-config/agentic`.
-2. **Behaviour** — test each hook script by feeding it the hook input JSON on stdin and checking its output and exit
+1. **Behaviour** — test each hook script by feeding it the hook input JSON on stdin and checking its output and exit
    code, as `test/bin/agentic-hooks-test` does for the toolarium hooks.
-3. **Live** — start Claude Code in a test project, check the registered hooks with `/hooks` and trigger each once.
+2. **Dispatch** — run the dispatcher in a project of the organization:
+   `echo '{"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":"x"}}' | bash <install>/templates/claude-code/hooks/organization-hooks.sh`.
+3. **Live** — start Claude Code in a project of the organization and trigger each hook once; `/hooks` shows the
+   dispatcher, not the organization's own hooks.
