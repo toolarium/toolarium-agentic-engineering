@@ -7,6 +7,12 @@ harness, structure the work, keep agents safe and effective, and measure whether
 The current focus is the Claude ecosystem (Claude Code, Claude Agent SDK, Claude API); the core content is
 kept vendor-neutral, tool-specific material is clearly marked.
 
+> Works with [**common-build**](https://github.com/toolarium/common-build) — installs and updates this setup with
+> `cb --install agentic-engineering` and provides the organization config (`agentic/`, `conf/`) per project — and
+> [**common-gradle-build**](https://github.com/toolarium/common-gradle-build) — its `projectType` selects the
+> relevant guideline skills, and a new `organization-config` project gets samples of all organization files.
+> Both are optional: without them, the setup scripts install the same, without organization and project types.
+
 ## Human in the loop
 
 Agents do the work; **humans decide and are responsible** for the result. Every agent result belongs to a person,
@@ -240,7 +246,7 @@ and the matching Overrides row:
 | [bin](bin/) | Setup scripts (`agentic-setup.sh`, `.bat`, `.ps1`) |
 | [user-setup](user-setup/) | Generic rules and permission rules installed into `~/.claude` |
 | [skills](skills/) | Generic guideline skills (build, Java, testing, documentation, Dockerfile, Quarkus, Liquibase) |
-| [project-types](project-types/) | Relevant skills per common-gradle-build project type |
+| [project-types](project-types/) | Relevant skills per [common-gradle-build](https://github.com/toolarium/common-gradle-build) project type |
 | [test](test/) | Test scripts for the setup and the hooks |
 | [evals](evals/) | Evals that validate practices |
 | [experiments](experiments/) | Time-boxed experiments with results |
