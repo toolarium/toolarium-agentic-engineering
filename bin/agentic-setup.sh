@@ -417,8 +417,15 @@ installAgents() {
 	for agentSource in "$agenticHome"/user-setup/agents/*.md; do
 		[ -f "$agentSource" ] || continue
 		agentFile=$(basename "$agentSource")
-		if [ "$agentFile" = "reviewer.md" ]; then
-			sed "s/^model: .*/model: $reviewerModel/" "$agentSource" > "$modelFile"
+		if [ "$agentFile" = "reviewer.md" ] && [ "$reviewerModel" != "inherit" ]; then
+			# pure bash, not sed: Git Bash's sed drops the CRs of a CRLF checkout
+			while IFS= read -r line || [ -n "$line" ]; do
+				case "$line" in
+					"model: "*$'\r') printf 'model: %s\r\n' "$reviewerModel" ;;
+					"model: "*) printf 'model: %s\n' "$reviewerModel" ;;
+					*) printf '%s\n' "$line" ;;
+				esac
+			done < "$agentSource" > "$modelFile"
 			agentSource="$modelFile"
 		fi
 		if [ -e "$agentsDir/$agentFile" ] && ! grep -qxF "$agentFile" "$agentsManifest" 2>/dev/null; then
@@ -486,7 +493,8 @@ agenticHome=$(absolutePath "$(dirname "$0")/..")
 ! [ -r "$agenticHome/VERSION" ] && echo "${CB_LINEHEADER}Invalid installation folder: $agenticHome" >&2 && exit 1
 agenticVersion=$(readVersion "$agenticHome/VERSION")
 mkdir -p "$claudeDir" || exit 1
-[ -z "$reviewerModel" ] && reviewerModel=$(tr -d '\r' < "$claudeDir/toolarium-agentic-engineering.properties" 2>/dev/null | sed -n 's/^reviewerModel=//p' | head -n 1)
+[ -z "$reviewerModel" ] && [ -r "$claudeDir/toolarium-agentic-engineering.properties" ] \
+	&& reviewerModel=$(tr -d '\r' < "$claudeDir/toolarium-agentic-engineering.properties" | sed -n 's/^reviewerModel=//p' | head -n 1)
 [ -z "$reviewerModel" ] && reviewerModel="inherit"
 foundOrganizationDirs=$(findOrganizationDirs)
 

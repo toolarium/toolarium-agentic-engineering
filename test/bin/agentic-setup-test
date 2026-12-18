@@ -226,9 +226,9 @@ test_agents() {
 	assert "changed managed agent updated" "cmp -s '$SRC_ROOT/user-setup/agents/reviewer.md' '$c/agents/reviewer.md'"
 
 	runSetup "$homeA" "$c" --reviewer-model sonnet > /dev/null
-	assert "--reviewer-model sets the reviewer's model and is recorded" "grep -qx 'model: sonnet' '$c/agents/reviewer.md' && grep -qx 'reviewerModel=sonnet' '$c/toolarium-agentic-engineering.properties'"
+	assert "--reviewer-model sets the reviewer's model and is recorded" "tr -d '\r' < '$c/agents/reviewer.md' | grep -qx 'model: sonnet' && tr -d '\r' < '$c/toolarium-agentic-engineering.properties' | grep -qx 'reviewerModel=sonnet'"
 	runSetup "$homeA" "$c" > /dev/null
-	assert "later run without the option keeps the model" "grep -qx 'model: sonnet' '$c/agents/reviewer.md'"
+	assert "later run without the option keeps the model" "tr -d '\r' < '$c/agents/reviewer.md' | grep -qx 'model: sonnet'"
 	runSetup "$homeA" "$c" --reviewer-model inherit > /dev/null
 	assert "--reviewer-model inherit restores the default" "cmp -s '$SRC_ROOT/user-setup/agents/reviewer.md' '$c/agents/reviewer.md'"
 	runSetup "$homeA" "$c" --reviewer-model 'bad;model' > /dev/null 2> "$TMPDIR/err13"
