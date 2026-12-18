@@ -210,6 +210,40 @@ test_skills() {
 	assert "user's own skill still there" "[ -f '$c/skills/my-own-skill/SKILL.md' ]"
 }
 
+test_agents() {
+	echo "TEST: agents are installed, updated and removed"
+	c="$TMPDIR/claude13"
+	mkdir -p "$c/agents"
+	printf -- '---\nname: my-agent\n---\nmine\n' > "$c/agents/my-agent.md"
+	runSetup "$homeA" "$c" > /dev/null
+	assert "reviewer agent installed" "cmp -s '$SRC_ROOT/user-setup/agents/reviewer.md' '$c/agents/reviewer.md'"
+	assert "user's own agent untouched" "grep -q mine '$c/agents/my-agent.md'"
+	assert "agents manifest written" "grep -qx 'reviewer.md' '$c/toolarium-agentic-engineering.agents'"
+	out=$(runSetup "$homeA" "$c")
+	assert "second run: agents unchanged" "printf '%s' \"\$out\" | grep -q 'Agents in .*0 installed or updated, 1 unchanged'"
+	printf 'changed\n' >> "$c/agents/reviewer.md"
+	runSetup "$homeA" "$c" > /dev/null
+	assert "changed managed agent updated" "cmp -s '$SRC_ROOT/user-setup/agents/reviewer.md' '$c/agents/reviewer.md'"
+
+	runSetup "$homeA" "$c" --reviewer-model sonnet > /dev/null
+	assert "--reviewer-model sets the reviewer's model and is recorded" "grep -qx 'model: sonnet' '$c/agents/reviewer.md' && grep -qx 'reviewerModel=sonnet' '$c/toolarium-agentic-engineering.properties'"
+	runSetup "$homeA" "$c" > /dev/null
+	assert "later run without the option keeps the model" "grep -qx 'model: sonnet' '$c/agents/reviewer.md'"
+	runSetup "$homeA" "$c" --reviewer-model inherit > /dev/null
+	assert "--reviewer-model inherit restores the default" "cmp -s '$SRC_ROOT/user-setup/agents/reviewer.md' '$c/agents/reviewer.md'"
+	runSetup "$homeA" "$c" --reviewer-model 'bad;model' > /dev/null 2> "$TMPDIR/err13"
+	assert "invalid model rejected" "[ $? -eq 1 ] && grep -q 'Invalid reviewer model' '$TMPDIR/err13'"
+
+	c2="$TMPDIR/claude14"
+	mkdir -p "$c2/agents"
+	printf -- '---\nname: reviewer\n---\nmine\n' > "$c2/agents/reviewer.md"
+	runSetup "$homeA" "$c2" > /dev/null 2> "$TMPDIR/err14"
+	assert "same-named user agent is not overwritten" "grep -q mine '$c2/agents/reviewer.md' && grep -q 'Skipped agent reviewer.md' '$TMPDIR/err14'"
+
+	runSetup "$homeB" "$c" > /dev/null
+	assert "agent dropped in the new version is removed" "! [ -f '$c/agents/reviewer.md' ] && grep -q mine '$c/agents/my-agent.md'"
+}
+
 test_organization_layer() {
 	echo "TEST: organization layer: only deny/ask rules are installed, the rest is resolved per project"
 	org="$TMPDIR/org with space/agentic"
@@ -338,6 +372,7 @@ createHome "$homeA"
 createHome "$homeB"
 grep -v 'git stash' "$homeB/user-setup/permissions.txt" > "$TMPDIR/p" && mv "$TMPDIR/p" "$homeB/user-setup/permissions.txt"
 rm -rf "$homeB/skills/toolarium-liquibase"
+rm -f "$homeB/user-setup/agents/reviewer.md"
 
 test_fresh_install
 test_keep_user_settings
@@ -345,6 +380,7 @@ test_invalid_json
 test_claude_md_trailing_lines
 test_empty_rule_list
 test_skills
+test_agents
 test_organization_layer
 [ "$IMPL" != "powershell" ] && test_parent_update
 printResults

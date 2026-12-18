@@ -7,6 +7,32 @@ harness, structure the work, keep agents safe and effective, and measure whether
 The current focus is the Claude ecosystem (Claude Code, Claude Agent SDK, Claude API); the core content is
 kept vendor-neutral, tool-specific material is clearly marked.
 
+## Human in the loop
+
+Agents do the work; **humans decide and are responsible** for the result. Every agent result belongs to a person,
+and the human is in the loop at the points where it matters — not at every keystroke:
+
+```
+Goal -------------> Plan -------------> Implement --------> Review -----------> Accept -----------> Deploy
+product owner       agent proposes,     agent, small        reviewer agent,     product owner       human or
+                    engineer approves   checked steps       then engineer                           pipeline
+                                                            (other part: owner)
+```
+
+| Step | Who decides | What the agent does |
+|---|---|---|
+| Goal and acceptance | product owner | drafts acceptance criteria and tests |
+| Plan, including other parts a feature touches | software engineer | proposes approach, affected parts and checks |
+| Implementation | — | works in small, checked steps; hands over what changed and what was verified |
+| Review | engineer; the owner of another part for changes there | an independent, read-only reviewer checks first |
+| Done and accepted | engineer and product owner — never the agent | — |
+| Deploy | a human or the pipeline | prepares manifests and pipelines; no production access |
+
+One person can hold several roles; an agent never holds one. The setup enforces what must always hold (no commits
+or pushes by the agent, no credentials, no relaxed rules without a recorded override). See
+[Human roles and agent support](docs/practices/human-roles-and-agent-support.md) and the principle
+[Humans own intent and accountability](docs/principles/humans-own-intent-and-accountability.md).
+
 ## What this repository defines
 
 > The human decides and is accountable. The agent works in small, checked steps.
@@ -38,6 +64,7 @@ The content is organized in three layers:
 - Date and verify every tool-specific claim
 - Keep shared instructions in AGENTS.md; import in CLAUDE.md
 - Test templates in your own repo first
+- Human roles and agent support — humans hold the roles, agents support them
 
 **Patterns** — the *how* (reusable workflows)
 
@@ -83,7 +110,9 @@ Without `cb`, download and extract a release archive from the
 
 `bin\agentic-setup.bat` uses Git Bash when it is installed; without Git it falls back to PowerShell
 (`agentic-setup.ps1`), which installs everything except the hooks (they need Bash).
-Option: `--claude-dir <dir>` to set up another Claude folder.
+Options: `--claude-dir <dir>` to set up another Claude folder; `--reviewer-model <model>` to run the reviewer
+subagent on another model (`inherit` = the session's model, the default; or `sonnet`, `opus`, `haiku`, a model ID) —
+kept for later runs, also those cb starts after an update.
 
 Keep the extracted folder: your setup references the rules and hooks in it. After moving it or installing a new
 version, run the setup again.
@@ -92,10 +121,11 @@ version, run the setup again.
 
 | File in `~/.claude` | Change |
 |---|---|
-| `CLAUDE.md` | Adds a marked block that imports [user-setup/rules.md](user-setup/rules.md) (collaboration, workflow, boundaries, toolarium conventions) |
+| `CLAUDE.md` | Adds a marked block that imports [user-setup/rules.md](user-setup/rules.md) (collaboration, workflow, Definition of Done (agent part), boundaries, toolarium conventions) |
 | `settings.json` | Adds the rules of [user-setup/permissions.txt](user-setup/permissions.txt) (deny `git commit`/`git push` and reading or writing credentials, ask before `git stash`) plus the deny/ask rules of all organization configs found, disables the `auto` and `bypassPermissions` modes, and registers the hooks [block-credential-access](templates/claude-code/hooks/block-credential-access.sh), [check-override-recorded](templates/claude-code/hooks/check-override-recorded.sh), [project-type-context](templates/claude-code/hooks/project-type-context.sh), [organization-hooks](templates/claude-code/hooks/organization-hooks.sh) and the data-privacy hooks ([pre](templates/claude-code/hooks/data-privacy-pre-tool-use.sh), [post](templates/claude-code/hooks/data-privacy-post-tool-use.sh)) |
 | `skills/` | Installs the guideline skills of [skills/](skills/) — loaded only when a task needs them |
-| `toolarium-agentic-engineering.managed`, `.skills` | The rules and skills added by the setup, so an update can remove what is no longer provided |
+| `agents/` | Installs the subagents of [user-setup/agents/](user-setup/agents/): the read-only [reviewer](user-setup/agents/reviewer.md) |
+| `toolarium-agentic-engineering.managed`, `.skills`, `.agents` | The rules, skills and agents added by the setup, so an update can remove what is no longer provided |
 | `toolarium-agentic-engineering.properties` | Installed version, folder and date |
 
 ### Guidelines and project types

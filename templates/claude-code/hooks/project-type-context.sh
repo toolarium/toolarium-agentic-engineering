@@ -22,7 +22,8 @@
 #   reuses a list
 # - organization layer: the agentic/ folder of the project's cb organization
 #   config (include/organization-common.sh) and of the general config it
-#   inherits (parent/agentic); adds their rules.md (general first) and lists
+#   inherits (parent/agentic); adds their rules.md and definition-of-done.md
+#   (general first) and lists
 #   their skills with description and path (they are read, not installed);
 #   an organization skill replaces a general skill of the same name
 # - switched off by hooks=off in .toolarium-agentic-engineering, only
@@ -113,12 +114,12 @@ skillDescription() {
 
 
 #########################################################################
-# layerRules: prints the rules.md of a layer ($1) with a heading ($2)
+# layerFile: prints a file ($2) of a layer ($1) with a heading ($3)
 #########################################################################
-layerRules() {
-	[ -n "$1" ] && [ -s "$1/rules.md" ] || return
-	printf '\n%s (%s):\n' "$2" "$1/rules.md"
-	tr -d '\r' < "$1/rules.md"
+layerFile() {
+	[ -n "$1" ] && [ -s "$1/$2" ] || return
+	printf '\n%s (%s):\n' "$3" "$1/$2"
+	tr -d '\r' < "$1/$2"
 	echo ""
 }
 
@@ -144,8 +145,10 @@ layerSkills() {
 #########################################################################
 organizationContext() {
 	[ -z "$parentDir" ] && [ -z "$orgDir" ] && return
-	layerRules "$parentDir" "General rules of the organization"
-	layerRules "$orgDir" "Organization rules"
+	layerFile "$parentDir" rules.md "General rules of the organization"
+	layerFile "$orgDir" rules.md "Organization rules"
+	layerFile "$parentDir" definition-of-done.md "General Definition of Done of the organization (adds to the agent part of the user rules)"
+	layerFile "$orgDir" definition-of-done.md "Organization Definition of Done (adds to the agent part of the user rules)"
 	orgSkillNames=""
 	[ -n "$orgDir" ] && for skillFile in "$orgDir"/skills/*/SKILL.md; do
 		[ -r "$skillFile" ] && orgSkillNames="$orgSkillNames$(basename "$(dirname "$skillFile")")

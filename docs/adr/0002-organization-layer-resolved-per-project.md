@@ -41,4 +41,5 @@ hooks later. Projects of any other organization got the wrong rules, skills and 
   organization path.
 - Without Git Bash (PowerShell setup) no hooks run, so only the organization's deny/ask rules are active.
 - Not yet verified against a live cb run: where cb keeps organization configs besides
-  `$CB_CUSTOM_RUNTIME_CONFIG_PATH` (assumed `~/.common-build/conf/<host>@<port>_<path>/`).
+  `$CB_CUSTOM_RUNTIME_CONFIG_PATH` (assumed `~/.common-build/conf/<host>@<port>_<path>/`). Since checked against the
+  common-build source: `~/.common-build/conf/<host>@<port>_<path>/<version>/`, older versions kept (see ADR 0003).

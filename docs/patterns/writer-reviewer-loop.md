@@ -67,8 +67,9 @@ Only report problems; no style preferences unless they violate a stated conventi
 
 **In Claude Code:**
 
-- A read-only reviewer subagent (`tools: Read, Glob, Grep`) in `.claude/agents/reviewer.md`, called with the brief
-  above after each implementation step.
+- A read-only reviewer subagent (`tools: Read, Glob, Grep`) in `.claude/agents/reviewer.md`
+  or `~/.claude/agents/reviewer.md` ([reviewer](../../user-setup/agents/reviewer.md), installed for all projects by
+  the toolarium setup), called with the brief above after each implementation step.
 - The built-in `/code-review` skill reviews the current diff at a chosen effort level, optionally applying the fixes
   (`--fix`); use it as the reviewer step when the requirement is clear from the change itself.
 

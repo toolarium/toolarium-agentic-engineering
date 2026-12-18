@@ -130,12 +130,28 @@ optedOut() {
 # config it inherits (parent/conf), the project's conf/
 #########################################################################
 findPrivacyFiles() {
-	[ -z "${organizationConfig+set}" ] && organizationConfig=$(organizationConfigPath)
+	resolveOrganizationConfig
 	if [ -n "$organizationConfig" ]; then
 		[ -r "$organizationConfig/conf/$1" ] && printf '%s\n' "$organizationConfig/conf/$1"
 		[ -r "$organizationConfig/parent/conf/$1" ] && printf '%s\n' "$organizationConfig/parent/conf/$1"
 	fi
 	[ -r "$projectDir/conf/$1" ] && printf '%s\n' "$projectDir/conf/$1"
+}
+
+
+#########################################################################
+# privacyActive: true if there is a word list, or a token lookup of an
+# earlier masking still to be restored; starts no process (fast path, the
+# hooks run on every tool call)
+#########################################################################
+privacyActive() {
+	resolveOrganizationConfig
+	[ -r "$projectDir/conf/$wordListName" ] && return 0
+	if [ -n "$organizationConfig" ]; then
+		[ -r "$organizationConfig/conf/$wordListName" ] || [ -r "$organizationConfig/parent/conf/$wordListName" ] && return 0
+	fi
+	for lookupFile in "$tmpDir"/claude-privacy-*.map; do [ -s "$lookupFile" ] && return 0; done
+	return 1
 }
 
 

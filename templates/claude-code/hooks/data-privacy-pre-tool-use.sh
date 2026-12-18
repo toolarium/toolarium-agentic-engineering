@@ -92,9 +92,11 @@ unmaskInput() {
 #########################################################################
 # main
 #########################################################################
-hookInput=$(cat)
-projectDir=$(printf '%s' "${CLAUDE_PROJECT_DIR:-$PWD}" | sed 's/\\/\//g')
+IFS= read -r -d '' hookInput
+projectDir="${CLAUDE_PROJECT_DIR:-$PWD}"
+projectDir="${projectDir//\\//}"
 optedOut && exit 0
+privacyActive || exit 0
 toolName=$(jsonValue tool_name)
 case "$toolName" in Read|Edit|Write|Bash|PowerShell|Monitor|Grep) ;; *) exit 0 ;; esac
 

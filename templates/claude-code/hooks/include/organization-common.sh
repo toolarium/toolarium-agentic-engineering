@@ -25,20 +25,40 @@ organizationCacheSeconds=28800
 
 
 #########################################################################
+# resolveOrganizationConfig: sets organizationConfig to the cb organization
+# config of the project (once per hook run). A cache hit starts no process:
+# hooks run on every tool call, and each process costs ~40 ms on Windows.
+#########################################################################
+resolveOrganizationConfig() {
+	[ -n "${organizationConfig+set}" ] && return 0
+	if ! command -v cb >/dev/null 2>&1; then organizationConfig="$CB_CUSTOM_RUNTIME_CONFIG_PATH"; return 0; fi
+	pathHash=5381
+	for ((position = 0; position < ${#projectDir}; position++)); do
+		printf -v charCode '%d' "'${projectDir:position:1}"
+		pathHash=$(( (pathHash * 33 + charCode) & 0xFFFFFFFF ))
+	done
+	cacheFile="$tmpDir/claude-agentic-org-$pathHash"
+	if [ "${BASH_VERSINFO[0]}" -gt 4 ] || { [ "${BASH_VERSINFO[0]}" -eq 4 ] && [ "${BASH_VERSINFO[1]}" -ge 2 ]; }; then
+		printf -v now '%(%s)T' -1
+	else
+		now=$(date +%s)
+	fi
+	cachedAt=""
+	organizationConfig=""
+	[ -r "$cacheFile" ] && { IFS= read -r cachedAt; IFS= read -r organizationConfig; } < "$cacheFile"
+	if [ -n "$cachedAt" ] && [ $((now - cachedAt)) -lt $organizationCacheSeconds ]; then return 0; fi
+	organizationConfig=$(cd "$projectDir" 2>/dev/null && unset CB_CUSTOM_RUNTIME_CONFIG_PATH \
+		&& . "$(command -v cb)" --setenv >/dev/null 2>&1 < /dev/null; printf '%s' "$CB_CUSTOM_RUNTIME_CONFIG_PATH")
+	printf '%s\n%s\n' "$now" "$organizationConfig" > "$cacheFile"
+}
+
+
+#########################################################################
 # organizationConfigPath: prints the cb organization config of the project
 #########################################################################
 organizationConfigPath() {
-	if ! command -v cb >/dev/null 2>&1; then printf '%s' "$CB_CUSTOM_RUNTIME_CONFIG_PATH"; return; fi
-	cacheFile="$tmpDir/claude-agentic-org-$(printf '%s' "$projectDir" | cksum | cut -d' ' -f1)"
-	now=$(date +%s)
-	if [ -r "$cacheFile" ]; then
-		cachedAt=$(head -n 1 "$cacheFile")
-		if [ -n "$cachedAt" ] && [ $((now - cachedAt)) -lt $organizationCacheSeconds ]; then sed -n '2p' "$cacheFile"; return; fi
-	fi
-	resolved=$(cd "$projectDir" 2>/dev/null && unset CB_CUSTOM_RUNTIME_CONFIG_PATH \
-		&& . "$(command -v cb)" --setenv >/dev/null 2>&1 < /dev/null; printf '%s' "$CB_CUSTOM_RUNTIME_CONFIG_PATH")
-	printf '%s\n%s\n' "$now" "$resolved" > "$cacheFile"
-	printf '%s' "$resolved"
+	resolveOrganizationConfig
+	printf '%s' "$organizationConfig"
 }
 
 

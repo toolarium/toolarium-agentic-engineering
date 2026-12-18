@@ -13,6 +13,7 @@ Starter files for a project's Claude Code setup. Copy what you need into your pr
 | [hooks/lint-edited-file.sh](hooks/lint-edited-file.sh) | `.claude/hooks/` | [Give the agent fast, precise feedback](../../docs/practices/fast-precise-feedback.md) |
 | [hooks/stop-require-tests.sh](hooks/stop-require-tests.sh) | `.claude/hooks/` | [Plan → implement → verify](../../docs/practices/plan-implement-verify.md) |
 | [agents/researcher.md](agents/researcher.md) | `.claude/agents/` | [Delegate noisy work to subagents](../../docs/practices/delegate-noisy-work-to-subagents.md) |
+| [user-setup/agents/reviewer.md](../../user-setup/agents/reviewer.md) | installed into `~/.claude/agents/` by the setup; copy to `.claude/agents/` only to change it for a project | [Writer–reviewer loop](../../docs/patterns/writer-reviewer-loop.md), [Human roles and agent support](../../docs/practices/human-roles-and-agent-support.md) |
 
 ## settings.json
 

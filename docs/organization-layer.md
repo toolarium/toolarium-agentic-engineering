@@ -28,6 +28,7 @@ In the organization config repository (the repository `CB_CUSTOM_CONFIG` points 
 ```
 agentic/
   rules.md              ← always loaded: short organization rules (keep it lean)
+  definition-of-done.md ← always loaded: the organization's Definition of Done (adds to the agent part)
   permissions.txt       ← additional rules, one per line: deny <rule> | ask <rule>
   skills/
     <name>/SKILL.md     ← organization guidelines, read only when the task needs them
@@ -39,10 +40,15 @@ agentic/
 
 All parts are optional. Next to `agentic/`, the organization's `conf/` folder can hold the data-privacy files
 `custom-data-protection-words.txt` (protected words) and `custom-data-protection-key.txt` (shared token key); see
-[Data privacy](../README.md#data-privacy).
+[Data privacy](../README.md#data-privacy). Don't add a `parent/` folder to the repository: in the local
+copy cb keeps, `parent/` holds the fetched general config (see
+[Inheriting a general config](#inheriting-a-general-config-parent)).
 
 - **`rules.md`** is added to the session context at session start (by the `project-type-context` hook) for projects
   of the organization — keep it to the few rules that must always be present.
+- **`definition-of-done.md`** is added after `rules.md`, the same way. The agent part of the Definition of Done
+  comes with the generic user rules; the organization adds its team items, the project adds its own in its
+  `AGENTS.md` (see [Human roles and agent support](practices/human-roles-and-agent-support.md)).
 - **`permissions.txt`** may only contain `deny` and `ask` rules; other lines are ignored with a warning. An
   organization can tighten the base, never loosen it. Claude Code's permission rules in `~/.claude/settings.json`
   apply to every project and can't be switched per project, so the setup combines the deny/ask rules of **all**
@@ -134,7 +140,7 @@ How the general config is combined with the organization:
 
 | Part | Combined |
 |---|---|
-| `rules.md` | both added, the general rules first |
+| `rules.md`, `definition-of-done.md` | both added, the general one first |
 | `skills/` | both listed; an organization skill replaces a general skill of the same name |
 | `project-types/<type>.txt` | base, general and organization lists combined |
 | `hooks.json` | both run, the general hooks first, each with its own `AGENTIC_ORGANIZATION_DIR` |
@@ -145,10 +151,10 @@ How the general config is combined with the organization:
 ## How the layers are activated
 
 1. `cb --install agentic-engineering` installs layer 1 and runs the setup.
-2. At the start of every session, the `project-type-context` hook resolves the project's organization and adds its
-   `rules.md`, its skills (description and path) and the relevant skills of the project type of both layers to the
-   context — a few hundred tokens instead of the full guidelines. During the session, `organization-hooks` runs the
-   organization's hooks and the data-privacy hooks use the organization's `conf/` folder.
+2. At the start of every session, the `project-type-context` hook resolves the project's organization and adds the
+   `rules.md` and skills (description and path) of the organization and its general config, plus the relevant skills
+   of the project type of all layers, to the context — a few hundred tokens instead of the full guidelines. During
+   the session, `organization-hooks` runs the hooks of both and the data-privacy hooks use both `conf/` folders.
 3. New or changed organization deny/ask rules need a new setup run. cb runs it after installing a new version; to
    pick up organization changes right away, the organization can run it from its `bin/cb-custom.sh` and
    `bin/cb-custom.bat` in `customConfigUpdateEnd` / `:CUSTOM_CONFIG_UPDATE_END` (lifecycle hook

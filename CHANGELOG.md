@@ -4,7 +4,7 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [0.4.0]
+## [0.5.0]
 
 ### Added
 - Principles (ADR 0001 and nine principle documents), harness definitions and first practices.
@@ -32,6 +32,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
   organization config with `bin/agentic-parent-update.sh`/`.bat`, called from its `cb-custom` script. Its rules,
   skills, project-type lists, hooks, deny/ask rules and data-privacy files are combined with the organization's;
   the organization wins on skill names and keys.
+- Practice *Human roles and agent support*: humans hold the roles (product owner, software engineer,
+  tester, architect, operations), agents support them; one Definition of Done with an agent part. The agent part is
+  in the generic user rules; `agentic/definition-of-done.md` of the general and the organization config is added at
+  session start; projects add theirs in `AGENTS.md`. Read-only reviewer subagent (`user-setup/agents/reviewer.md`),
+  installed by the setup into `~/.claude/agents/` (managed like the skills; the user's own agents are kept); its
+  model is set with `--reviewer-model` (default `inherit`) and kept for later runs.
+- Hooks: fast path without starting processes when there is nothing to do (no word list, no organization
+  `hooks.json`); the organization lookup is cached per project without processes. Measured on Windows: ~130–160 ms
+  instead of ~300–500 ms per tool call.
 - Data-privacy hooks: protected words from `custom-data-protection-words.txt` (organization `conf/` combined with
   the project's `conf/`) are replaced by deterministic tokens `p_<12 hex>` (keyed SHA-256, case-insensitive, also
   inside camelCase and `_` identifiers, original spelling kept) on `Read` and in the output of `Bash`, `Grep`, `Glob`,

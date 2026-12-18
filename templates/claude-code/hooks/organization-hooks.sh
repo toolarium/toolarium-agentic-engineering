@@ -117,14 +117,17 @@ EOF
 #########################################################################
 # main
 #########################################################################
-projectDir=$(printf '%s' "${CLAUDE_PROJECT_DIR:-$PWD}" | sed 's/\\/\//g')
-hookInput=$(cat)
+projectDir="${CLAUDE_PROJECT_DIR:-$PWD}"
+projectDir="${projectDir//\\//}"
+IFS= read -r -d '' hookInput
 optedOut && exit 0
 
-organizationConfig=$(organizationConfigPath)
+# fast path without any process: runs on every tool call
+resolveOrganizationConfig
+[ -n "$organizationConfig" ] || exit 0
+[ -r "$organizationConfig/agentic/hooks.json" ] || [ -r "$organizationConfig/parent/agentic/hooks.json" ] || exit 0
 orgDir=$(organizationAgenticDir "$organizationConfig")
 parentDir=$(parentAgenticDir "$organizationConfig")
-[ -r "$parentDir/hooks.json" ] || [ -r "$orgDir/hooks.json" ] || exit 0
 
 eventName=$(jsonValue hook_event_name)
 [ -z "$eventName" ] && eventName="$1"

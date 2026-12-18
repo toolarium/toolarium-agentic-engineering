@@ -17,6 +17,18 @@ Generic rules for every project, installed by `cb --install agentic-engineering`
 - Verify by running the checks; report what was verified and what was not.
 - Verify tool-specific statements against the official documentation; mark what you could not verify.
 
+## Definition of Done (agent part)
+
+The engineer is responsible for your results; the organization's and the project's Definition of Done add to this.
+Before you report a task as finished:
+
+- Hand over: what changed, why, what you verified and what you did not.
+- Have non-trivial changes checked by an independent, read-only reviewer (the `reviewer` subagent, brief it with
+  the requirement and the changed files); report open findings.
+- Stay inside the engineer's part (usually the repository); list other parts a feature touches in the plan and
+  change them only after the engineer approved them.
+- Never declare work done or accepted: the engineer decides, the product owner accepts.
+
 ## Boundaries
 
 - Never commit or push; propose a commit message, the user commits.

@@ -19,6 +19,7 @@
 #   auto/bypass modes, the credential, override, project-type, data-privacy
 #   and organization-hooks hooks
 # - ~/.claude/skills: the guideline skills (on-demand loading)
+# - ~/.claude/agents: the subagents of user-setup/agents (e.g. the reviewer)
 # The organization layer (rules, skills, project types, hooks) is not
 # installed: the hooks resolve it per project at runtime. Only the deny/ask
 # rules can't be switched per project; the rules of every organization
@@ -30,7 +31,7 @@
 # backed up with a timestamp first. Safe to run repeatedly.
 # Called by cb after installing a new version; can also be run manually.
 #
-# Usage: agentic-setup.sh [--claude-dir <dir>] [--organization <dir>]... [--help]
+# Usage: agentic-setup.sh [--claude-dir <dir>] [--organization <dir>]... [--reviewer-model <model>] [--help]
 
 
 [ -z "$CB_LINEHEADER" ] && CB_LINEHEADER=".: "
@@ -44,12 +45,15 @@ timestamp=$(date '+%Y%m%d-%H%M%S')
 # printUsage
 #########################################################################
 printUsage() {
-	echo "Usage: ${0##*/} [--claude-dir <dir>] [--organization <dir>]... [--help]"
+	echo "Usage: ${0##*/} [--claude-dir <dir>] [--organization <dir>]... [--reviewer-model <model>] [--help]"
 	echo ""
 	echo "Installs or updates the toolarium agentic-engineering setup in the"
 	echo "Claude Code user folder (default: \$CLAUDE_CONFIG_DIR or ~/.claude)."
 	echo "--organization adds the deny/ask rules of an organization agentic/"
 	echo "folder to those of the organization configs found automatically."
+	echo "--reviewer-model sets the model of the reviewer subagent (inherit,"
+	echo "sonnet, opus, haiku or a model ID; default inherit); it is kept for"
+	echo "later runs until changed."
 }
 
 
@@ -398,6 +402,51 @@ installSkills() {
 
 
 #########################################################################
+# installAgents: copies the subagents (user-setup/agents/*.md) to
+# <claude-dir>/agents; removes agents installed before that are no longer
+# provided and never overwrites an agent the user created themselves
+#########################################################################
+installAgents() {
+	agentsDir="$claudeDir/agents"
+	agentsManifest="$claudeDir/toolarium-agentic-engineering.agents"
+	newManifest=$(mktemp)
+	installed=0; unchanged=0; removed=0
+	mkdir -p "$agentsDir" || return 1
+
+	modelFile=$(mktemp)
+	for agentSource in "$agenticHome"/user-setup/agents/*.md; do
+		[ -f "$agentSource" ] || continue
+		agentFile=$(basename "$agentSource")
+		if [ "$agentFile" = "reviewer.md" ]; then
+			sed "s/^model: .*/model: $reviewerModel/" "$agentSource" > "$modelFile"
+			agentSource="$modelFile"
+		fi
+		if [ -e "$agentsDir/$agentFile" ] && ! grep -qxF "$agentFile" "$agentsManifest" 2>/dev/null; then
+			echo "${CB_LINEHEADER}Skipped agent $agentFile: an agent with this name already exists and is not managed by the setup." >&2
+			continue
+		fi
+		echo "$agentFile" >> "$newManifest"
+		if cmp -s "$agentSource" "$agentsDir/$agentFile"; then
+			unchanged=$((unchanged + 1))
+			continue
+		fi
+		cp "$agentSource" "$agentsDir/$agentFile" || return 1
+		installed=$((installed + 1))
+	done
+
+	if [ -f "$agentsManifest" ]; then
+		while IFS= read -r agentFile; do
+			[ -z "$agentFile" ] || grep -qxF "$agentFile" "$newManifest" && continue
+			rm -f "${agentsDir:?}/$agentFile" && removed=$((removed + 1))
+		done < "$agentsManifest"
+	fi
+	rm -f "$modelFile"
+	mv "$newManifest" "$agentsManifest"
+	echo "${CB_LINEHEADER}Agents in $agentsDir: $installed installed or updated, $unchanged unchanged, $removed removed"
+}
+
+
+#########################################################################
 # writeProperties: records the installed version and folder
 #########################################################################
 writeProperties() {
@@ -405,6 +454,7 @@ writeProperties() {
 		echo "version=$agenticVersion"
 		echo "home=$agenticHome"
 		echo "installed=$timestamp"
+		echo "reviewerModel=$reviewerModel"
 	} > "$claudeDir/toolarium-agentic-engineering.properties"
 }
 
@@ -414,9 +464,14 @@ writeProperties() {
 #########################################################################
 claudeDir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 organizationDirs=""
+reviewerModel=""
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--claude-dir) shift; claudeDir="$1" ;;
+		--reviewer-model) shift
+			! printf '%s' "$1" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9.-]*$' \
+				&& echo "${CB_LINEHEADER}Invalid reviewer model: $1 (e.g. inherit, sonnet, opus, haiku or a model ID)" >&2 && exit 1
+			reviewerModel="$1" ;;
 		--organization) shift
 			! [ -d "$1" ] && echo "${CB_LINEHEADER}Organization folder not found: $1" >&2 && exit 1
 			organizationDirs="$organizationDirs$1
@@ -431,6 +486,8 @@ agenticHome=$(absolutePath "$(dirname "$0")/..")
 ! [ -r "$agenticHome/VERSION" ] && echo "${CB_LINEHEADER}Invalid installation folder: $agenticHome" >&2 && exit 1
 agenticVersion=$(readVersion "$agenticHome/VERSION")
 mkdir -p "$claudeDir" || exit 1
+[ -z "$reviewerModel" ] && reviewerModel=$(tr -d '\r' < "$claudeDir/toolarium-agentic-engineering.properties" 2>/dev/null | sed -n 's/^reviewerModel=//p' | head -n 1)
+[ -z "$reviewerModel" ] && reviewerModel="inherit"
 foundOrganizationDirs=$(findOrganizationDirs)
 
 echo "${CB_LINEHEADER}Set up toolarium agentic-engineering $agenticVersion in $claudeDir"
@@ -440,6 +497,7 @@ done
 updateSettings || exit 1
 updateClaudeMd || exit 1
 installSkills || exit 1
+installAgents || exit 1
 writeProperties
 exit 0
 

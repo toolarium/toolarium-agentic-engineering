@@ -46,7 +46,7 @@ docs/
   adr/            # Architecture/decision records for choices made in this repo
   conventions/    # Conventions for this repo's own artifacts (e.g. Bash script style)
 bin/              # Setup scripts (agentic-setup.sh/.bat/.ps1) and their includes
-user-setup/       # Generic rules and permission rules installed into ~/.claude
+user-setup/       # Generic rules, permission rules and subagents (agents/) installed into ~/.claude
 skills/           # Generic guideline skills, installed into ~/.claude/skills
 project-types/    # Relevant skills per common-gradle-build project type
 templates/

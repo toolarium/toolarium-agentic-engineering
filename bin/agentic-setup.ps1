@@ -12,7 +12,7 @@
 # Windows variant of agentic-setup.sh for machines without Git Bash; called
 # only through agentic-setup.bat. Same result as the .sh version (rules,
 # permissions incl. the deny/ask rules of all organization configs found,
-# skills), except that no hooks are registered (their scripts need Bash)
+# skills, agents), except that no hooks are registered (their scripts need Bash)
 # and managed hooks from an earlier run are removed. Without hooks, the
 # organization layer (rules, skills, project types, hooks) is not active:
 # the hooks resolve it per project.
@@ -21,7 +21,7 @@
 # differ only by case; numbers and string escapes are normalized on write
 # (e.g. 1e3 -> 1000), which can cause one extra backup.
 #
-# Usage: agentic-setup.bat [--claude-dir <dir>] [--organization <dir>]... [--help]
+# Usage: agentic-setup.bat [--claude-dir <dir>] [--organization <dir>]... [--reviewer-model <model>] [--help]
 
 
 $ErrorActionPreference = 'Stop'
@@ -377,15 +377,68 @@ function Install-Skills {
 
 
 #########################################################################
+# Install-Agents: copies the subagents (user-setup/agents/*.md) to
+# <claude-dir>/agents; removes agents installed before that are no longer
+# provided and never overwrites an agent the user created themselves
+#########################################################################
+function Install-Agents {
+	$agentsDir = "$claudeDir/agents"
+	$agentsManifest = "$claudeDir/toolarium-agentic-engineering.agents"
+	$oldManifest = @(Read-RuleLines $agentsManifest)
+	$newManifest = @()
+	$installed = 0; $unchanged = 0; $removed = 0
+	New-Item -ItemType Directory -Force -Path $agentsDir | Out-Null
+
+	$agentSources = @()
+	if (Test-Path -LiteralPath "$agenticHome/user-setup/agents" -PathType Container) {
+		$agentSources = @(Get-ChildItem -LiteralPath "$agenticHome/user-setup/agents" -File -Filter '*.md' | Sort-Object Name)
+	}
+	foreach ($agentSource in $agentSources) {
+		$agentFile = $agentSource.Name
+		$target = Join-Path $agentsDir $agentFile
+		if ((Test-Path -LiteralPath $target) -and ($oldManifest -cnotcontains $agentFile)) {
+			[Console]::Error.WriteLine("${lineHeader}Skipped agent ${agentFile}: an agent with this name already exists and is not managed by the setup.")
+			continue
+		}
+		$newManifest += $agentFile
+		$a = [IO.File]::ReadAllBytes($agentSource.FullName)
+		if ($agentFile -ceq 'reviewer.md') {
+			$text = [Text.RegularExpressions.Regex]::Replace($utf8.GetString($a), '(?m)^model: [^\r\n]*', "model: $reviewerModel")
+			$a = $utf8.GetBytes($text)
+		}
+		if (Test-Path -LiteralPath $target -PathType Leaf) {
+			$b = [IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $target).ProviderPath)
+			if ($a.Length -eq $b.Length -and [Convert]::ToBase64String($a) -ceq [Convert]::ToBase64String($b)) { $unchanged++; continue }
+		}
+		[IO.File]::WriteAllBytes($target, $a)
+		$installed++
+	}
+
+	foreach ($agentFile in $oldManifest) {
+		if ($newManifest -ccontains $agentFile) { continue }
+		$target = Join-Path $agentsDir $agentFile
+		if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Force; $removed++ }
+	}
+	$manifestContent = ''
+	if ($newManifest.Count -gt 0) { $manifestContent = ($newManifest -join "`n") + "`n" }
+	Write-Text $agentsManifest $manifestContent
+	Write-Host "${lineHeader}Agents in ${agentsDir}: $installed installed or updated, $unchanged unchanged, $removed removed"
+}
+
+
+#########################################################################
 # Write-Usage
 #########################################################################
 function Write-Usage {
-	Write-Host 'Usage: agentic-setup.bat [--claude-dir <dir>] [--organization <dir>]... [--help]'
+	Write-Host 'Usage: agentic-setup.bat [--claude-dir <dir>] [--organization <dir>]... [--reviewer-model <model>] [--help]'
 	Write-Host ''
 	Write-Host 'Installs or updates the toolarium agentic-engineering setup in the'
 	Write-Host 'Claude Code user folder (default: $CLAUDE_CONFIG_DIR or ~/.claude).'
 	Write-Host '--organization adds the deny/ask rules of an organization agentic/'
 	Write-Host 'folder to those of the organization configs found automatically.'
+	Write-Host '--reviewer-model sets the model of the reviewer subagent (inherit,'
+	Write-Host 'sonnet, opus, haiku or a model ID; default inherit); it is kept for'
+	Write-Host 'later runs until changed.'
 }
 
 
@@ -394,9 +447,15 @@ function Write-Usage {
 #########################################################################
 $claudeDir = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $HOME '.claude' }
 $organizationDirs = @()
+$reviewerModel = ''
 for ($i = 0; $i -lt $args.Count; $i++) {
 	switch -CaseSensitive ($args[$i]) {
 		'--claude-dir' { $i++; $claudeDir = $args[$i] }
+		'--reviewer-model' {
+			$i++
+			if ("$($args[$i])" -cnotmatch '^[A-Za-z0-9][A-Za-z0-9.-]*$') { [Console]::Error.WriteLine("${lineHeader}Invalid reviewer model: $($args[$i]) (e.g. inherit, sonnet, opus, haiku or a model ID)"); exit 1 }
+			$reviewerModel = $args[$i]
+		}
 		'--organization' {
 			$i++
 			if (-not (Test-Path -LiteralPath $args[$i] -PathType Container)) { [Console]::Error.WriteLine("${lineHeader}Organization folder not found: $($args[$i])"); exit 1 }
@@ -411,6 +470,12 @@ $agenticHome = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Provid
 if (-not (Test-Path -LiteralPath "$agenticHome/VERSION")) { [Console]::Error.WriteLine("${lineHeader}Invalid installation folder: $agenticHome"); exit 1 }
 $agenticVersion = Get-Version "$agenticHome/VERSION"
 New-Item -ItemType Directory -Force -Path $claudeDir | Out-Null
+if (-not $reviewerModel) {
+	foreach ($line in (Read-RuleLines "$claudeDir/toolarium-agentic-engineering.properties")) {
+		if ($line -cmatch '^reviewerModel=(.+)$') { $reviewerModel = $Matches[1].Trim(); break }
+	}
+}
+if (-not $reviewerModel) { $reviewerModel = 'inherit' }
 $foundOrganizationDirs = Find-OrganizationDirs
 
 Write-Host "${lineHeader}Set up toolarium agentic-engineering $agenticVersion in $claudeDir (without hooks: Git Bash not found)"
@@ -418,7 +483,8 @@ foreach ($orgDir in $foundOrganizationDirs) { Write-Host "${lineHeader}Organizat
 if (-not (Update-Settings)) { exit 1 }
 Update-ClaudeMd
 Install-Skills
-Write-Text "$claudeDir/toolarium-agentic-engineering.properties" "version=$agenticVersion`nhome=$agenticHome`ninstalled=$timestamp`n"
+Install-Agents
+Write-Text "$claudeDir/toolarium-agentic-engineering.properties" "version=$agenticVersion`nhome=$agenticHome`ninstalled=$timestamp`nreviewerModel=$reviewerModel`n"
 exit 0
 
 

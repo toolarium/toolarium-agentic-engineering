@@ -51,7 +51,7 @@ focused on decisions while subagents absorb the noise of searching, reading and 
 | Shape | Description |
 |---|---|
 | **Researcher** | Read-only exploration; returns a condensed answer with file references |
-| **Reviewer** | Independent review of a change with restricted tools; returns findings |
+| **Reviewer** | Independent review of a change with restricted tools; returns findings ([reviewer](../../user-setup/agents/reviewer.md), installed by the toolarium setup) |
 | **Fan-out** | One task split into independent parts handled in parallel; results merged by the main agent |
 | **Orchestrator–worker** | Main agent plans and delegates implementation units, then integrates and verifies |
 

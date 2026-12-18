@@ -31,6 +31,12 @@
 - Work in small steps; each step builds and passes its checks.
 - Verify by running the checks; report what was verified and what was not.
 
+## Definition of Done
+
+<!-- Optional: only what this project adds to the organization's Definition of Done.
+     See docs/practices/human-roles-and-agent-support.md. -->
+- <e.g. acceptance tests of the story pass: `<acceptance test command>`>
+
 ## Boundaries
 
 - Never commit or push; propose a commit message, a human commits.
