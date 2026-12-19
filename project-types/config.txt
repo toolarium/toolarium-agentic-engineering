@@ -2,3 +2,4 @@
 toolarium-common-build
 toolarium-common-gradle-build
 toolarium-documentation
+toolarium-changelog

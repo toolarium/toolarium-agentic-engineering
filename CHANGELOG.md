@@ -4,8 +4,24 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [0.5.0]
+## [0.6.0]
+### Added
+- Quarkus skills: `%test.quarkus.log.file.rotation.rotate-on-boot = false` for services with a log file in their tests
+  (`toolarium-quarkus-application-properties`, `toolarium-quarkus-migration`).
+- Quarkus migration: one skill `toolarium-quarkus-migration` replaces `toolarium-quarkus-migration-3.20-to-3.40` and
+  `toolarium-quarkus-migration-3.40-to-4.0`; each step is loaded only when needed. It follows the migration of
+  common-gradle-build v1.7.0: the build migrates a service when `defaultQuarkusPluginVersion` is raised and stops for the
+  review, `cb migrate-quarkus-lts` migrates a single service, new projects start on 3.40.2.1. The setup removes the two
+  old skills from `~/.claude/skills`.
+- New skill `toolarium-changelog`: changelog entries from the product view (features, changed behaviour, configuration,
+  no implementation details) in the format the toolarium-changelog-parser validates; part of every project type.
+- The user is the only author of a commit: also when the user asks for a commit message or allows a commit as an
+  exception, there is no `Co-Authored-By` or other agent attribution. The setup sets `attribution` (`commit`, `pr`) to
+  empty in `~/.claude/settings.json`.
+- Open decisions are asked one by one: the agent asks the first, waits for the answer, then asks the next (user rules
+  and the vendor-neutral `AGENTS.md` template).
 
+## [0.5.0]
 ### Added
 - Principles (ADR 0001 and nine principle documents), harness definitions and first practices.
 - Claude Code and vendor-neutral (`AGENTS.md`) templates, including hooks for credential protection, override

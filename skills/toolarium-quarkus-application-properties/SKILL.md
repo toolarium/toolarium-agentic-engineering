@@ -1,6 +1,6 @@
 ---
 name: toolarium-quarkus-application-properties
-description: Mandatory Quarkus application.properties settings: datasource pool (sizes, lifetime, validation, timeouts), vendor socket timeouts for Oracle/PostgreSQL, pool metrics, graceful shutdown with Kubernetes grace period, thread pools, REST client pool and timeouts, TLS trust-all only in dev. Use when creating or reviewing application.properties of a Quarkus service.
+description: Mandatory Quarkus application.properties settings: datasource pool (sizes, lifetime, validation, timeouts), vendor socket timeouts for Oracle/PostgreSQL, pool metrics, graceful shutdown with Kubernetes grace period, thread pools, REST client pool and timeouts, no rotation of the test log file on boot, TLS trust-all only in dev. Use when creating or reviewing application.properties of a Quarkus service.
 ---
 
 # Quarkus Application Properties
@@ -100,7 +100,7 @@ implementation "io.quarkus:quarkus-micrometer-registry-prometheus"
 
 Do **not** write `%prod.quarkus.datasource.jdbc.metrics.enabled`: it is the per-datasource opt *out* of the switch above (`Optional<Boolean>`, no default — unset means enabled), so setting it to `true` changes nothing, and setting it alone, without `metrics.enabled`, exports nothing. It belongs in a service only to exclude a single datasource.
 
-Up to Quarkus 3.29 the key was `quarkus.datasource.jdbc.enable-metrics`; it was removed in 3.30. Flag `jdbc.enable-metrics` in a service on 3.30 or newer as a configuration error: the key is unknown and ignored, so a datasource meant to be excluded is exported again. The 3.20 to 3.40 migration renames it (see `toolarium-quarkus-migration-3.20-to-3.40`).
+Up to Quarkus 3.29 the key was `quarkus.datasource.jdbc.enable-metrics`; it was removed in 3.30. Flag `jdbc.enable-metrics` in a service on 3.30 or newer as a configuration error: the key is unknown and ignored, so a datasource meant to be excluded is exported again. The 3.20 to 3.40 migration renames it (see `toolarium-quarkus-migration`, step 3.20 → 3.40).
 
 The `%prod.` prefix applies although this is a build time setting: a production build runs with the `prod` profile, the same way `%prod.quarkus.datasource.db-kind` has always been resolved.
 
@@ -150,6 +150,18 @@ Set if REST clients are used:
 ```properties
 quarkus.rest-client.connection-pool-size=${REST_CLIENT_CONNECTION_POOL_SIZE:50}
 ```
+
+## Test Log File
+
+A service which writes a log file in its tests (`%test.quarkus.log.file.*`) keeps one test log file: Quarkus
+rotates the log file on every start by default, and a test run starts Quarkus several times. Add it after the
+other `%test.quarkus.log.file.*` lines:
+
+```properties
+%test.quarkus.log.file.rotation.rotate-on-boot = false
+```
+
+When reviewing `application.properties`, flag a `%test.quarkus.log.file.*` configuration without this line.
 
 ## TLS Trust-All (Dev Profile Only)
 

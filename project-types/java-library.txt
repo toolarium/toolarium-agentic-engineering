@@ -4,3 +4,4 @@ toolarium-common-gradle-build
 toolarium-java-coding-standards
 toolarium-java-testing
 toolarium-documentation
+toolarium-changelog

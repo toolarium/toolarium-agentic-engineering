@@ -49,7 +49,7 @@ Every unique combination of tag values is its own time series. Unbounded values 
 - **Custom tags must have low cardinality**: never user ids, request ids, e-mail addresses, timestamps or free text
   as a tag value. Use a small, fixed set of values (status, type, outcome).
 - **A meter name always has the same tag keys.** Since Quarkus 3.34, registering the same name with different tag
-  keys throws at runtime in the Prometheus registry (see `toolarium-quarkus-migration-3.20-to-3.40`).
+  keys throws at runtime in the Prometheus registry (see `toolarium-quarkus-migration`, step 3.20 → 3.40).
 
 ## Custom metrics
 
@@ -138,7 +138,7 @@ port and path of the metrics endpoint.
 
 `io.micrometer.prometheus.PrometheusMeterRegistry` moved to `io.micrometer.prometheusmetrics`, the simpleclient
 (`io.prometheus.client.*`) is gone, and some metric names changed — adapt dashboards and alerts (see
-`toolarium-quarkus-migration-3.40-to-4.0`).
+`toolarium-quarkus-migration`, step 3.40 → 4.0).
 
 ## Review guidance
 

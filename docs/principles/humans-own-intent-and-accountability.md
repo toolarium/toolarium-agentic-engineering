@@ -44,7 +44,8 @@ In this repository:
 
 - Every document is written as `draft`; only the maintainer sets it to `adopted`.
 - Claude never commits or pushes — `git commit` and `git push` are denied in
-  [.claude/settings.json](../../.claude/settings.json); Claude proposes a commit message, the maintainer commits.
+  [.claude/settings.json](../../.claude/settings.json); Claude proposes a commit message, the maintainer commits and is its
+  only author (no `Co-Authored-By`, `attribution` empty).
 - Reading outside the project is always asked; `auto` and `bypassPermissions` modes are disabled so no classifier
   or bypass takes that decision instead.
 

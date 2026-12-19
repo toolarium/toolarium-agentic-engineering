@@ -101,6 +101,10 @@ BEGIN {
 	permissionsId = ensureChild(rootId, "permissions", "o")
 	setPrimitive(permissionsId, "disableBypassPermissionsMode", "\"disable\"")
 	setPrimitive(permissionsId, "disableAutoMode", "\"disable\"")
+	# no agent attribution in commits and pull requests: only the user is the author
+	attributionId = ensureChild(rootId, "attribution", "o")
+	setPrimitive(attributionId, "commit", "\"\"")
+	setPrimitive(attributionId, "pr", "\"\"")
 	mergeRules(permissionsId, "ask")
 	mergeRules(permissionsId, "deny")
 	mergeHooks(rootId, managedHooksId)

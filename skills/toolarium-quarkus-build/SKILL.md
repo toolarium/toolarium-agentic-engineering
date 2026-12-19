@@ -11,10 +11,10 @@ The Quarkus version is defined as `quarkusPluginVersion` in `gradle.properties`:
 
 ```properties
 # gradle.properties
-quarkusPluginVersion=3.40.1.2
+quarkusPluginVersion=3.40.2.1
 ```
 
-A new project starts on the version the organization config sets for new Quarkus projects. An existing service keeps its version until it is migrated (see `toolarium-quarkus-migration-3.20-to-3.40`, `toolarium-quarkus-migration-3.40-to-4.0`); do not raise `quarkusPluginVersion` by hand without the migration. Note that the common-gradle-build rewrites `quarkusPluginVersion` of an older project to `defaultQuarkusPluginVersion` of the organization config on its next build.
+A new project starts on the current LTS (`quarkusLtsVersion` of common-gradle-build, unless the organization config sets another version). An existing service keeps its version until it is migrated (see `toolarium-quarkus-migration`): with `cb migrate-quarkus-lts`, or by the build once `defaultQuarkusPluginVersion` is raised to a newer line. Do not raise `quarkusPluginVersion` to a new line by hand without the migration. Within the same line the build raises an older `quarkusPluginVersion` to `defaultQuarkusPluginVersion` on its next build.
 
 ## Dependencies
 

@@ -3,6 +3,10 @@
     "LINT_COMMAND": "npx eslint",
     "LINT_EXTENSIONS": "js ts"
   },
+  "attribution": {
+    "commit": "",
+    "pr": ""
+  },
   "permissions": {
     "disableBypassPermissionsMode": "disable",
     "disableAutoMode": "disable",

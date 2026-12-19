@@ -26,7 +26,7 @@
 
 ## Boundaries
 
-- Claude never commits or pushes (denied in settings); it proposes a commit message, the user commits.
+- Claude never commits or pushes (denied in settings); it proposes a commit message, the user commits. Also when the user asks for a commit message, or allows a commit as an exception, the user is the only author: no `Co-Authored-By` or other Claude attribution (`attribution` in settings).
 - Tests run automatically before Claude finishes (Stop hook); lint runs on every edited file.
 
 ## Overrides

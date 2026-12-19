@@ -5,3 +5,4 @@ toolarium-java-coding-standards
 toolarium-java-testing
 toolarium-dockerfile
 toolarium-documentation
+toolarium-changelog

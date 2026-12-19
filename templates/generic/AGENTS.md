@@ -27,6 +27,8 @@
 
 ## Workflow
 
+- Ask one question at a time and go through open decisions one by one: ask the first, wait for the answer, then ask
+  the next.
 - Plan before changing anything non-trivial: approach, affected files, how the result will be verified.
 - Work in small steps; each step builds and passes its checks.
 - Verify by running the checks; report what was verified and what was not.
@@ -39,7 +41,7 @@
 
 ## Boundaries
 
-- Never commit or push; propose a commit message, a human commits.
+- Never commit or push; propose a commit message, a human commits. Also when a human asks for a commit message, or allows a commit as an exception, the human is the only author: no `Co-Authored-By` or other agent attribution in commits and pull requests.
 - Never read or write credentials: SSH/GPG keys, cloud and CLI tokens, registry credentials, OS credential stores,
   `.env` files, private keys.
 - Ask before reading anything outside this repository.

@@ -22,7 +22,8 @@ or a rule gap can get past permissions; it cannot get past a correctly configure
 | **deny** | Never runs | Secrets, destructive commands, out-of-scope systems, version-control writes (commit, push) |
 
 Version control stays in human hands: the agent never commits or pushes — it proposes a commit message, the human
-reviews the change and commits.
+reviews the change and commits. The human is also the only author: commit messages and pull requests carry no
+`Co-Authored-By` or other agent attribution (in Claude Code: `"attribution": {"commit": "", "pr": ""}`).
 
 **Credentials and the home directory:**
 

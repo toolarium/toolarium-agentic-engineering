@@ -234,6 +234,8 @@ function Update-Settings {
 		if (Test-Path -LiteralPath $settingsFile -PathType Leaf) { $text = Read-Text $settingsFile }
 		if ([string]::IsNullOrWhiteSpace($text)) { $root = New-Object PSObject } else { $root = $text | ConvertFrom-Json }
 		if (-not (Test-IsObject $root)) { throw 'settings.json must contain a JSON object' }
+		$attributionProperty = $root.PSObject.Properties['attribution']
+		if ($attributionProperty -and -not (Test-IsObject $attributionProperty.Value)) { throw '"attribution" has an unexpected type' }
 		$permissionsProperty = $root.PSObject.Properties['permissions']
 		if ($permissionsProperty) {
 			if (-not (Test-IsObject $permissionsProperty.Value)) { throw '"permissions" has an unexpected type' }
@@ -261,6 +263,10 @@ function Update-Settings {
 	$permissions = Get-Child $root 'permissions' (New-Object PSObject)
 	Set-Child $permissions 'disableBypassPermissionsMode' 'disable'
 	Set-Child $permissions 'disableAutoMode' 'disable'
+	# no agent attribution in commits and pull requests: only the user is the author
+	$attribution = Get-Child $root 'attribution' (New-Object PSObject)
+	Set-Child $attribution 'commit' ''
+	Set-Child $attribution 'pr' ''
 	foreach ($list in @('ask', 'deny')) {
 		$newForList = @($newRules | Where-Object { $_[0] -ceq $list } | ForEach-Object { $_[1] })
 		$oldForList = @($oldRules | Where-Object { $_[0] -ceq $list } | ForEach-Object { $_[1] })

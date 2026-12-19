@@ -10,3 +10,4 @@ toolarium-quarkus-external-service-access
 toolarium-quarkus-prometheus
 toolarium-dockerfile
 toolarium-documentation
+toolarium-changelog

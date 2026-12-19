@@ -99,11 +99,13 @@ Principles, patterns and anti-patterns follow the same spirit: context, the idea
 ## Collaboration
 
 - Ask questions in the chat as plain text: one question at a time, short, with a recommendation if there is one.
+- Go through open decisions one by one: ask the first, wait for the answer, then ask the next. Never list several
+  decisions to be answered at once, also not as a numbered list at the end of a message.
 - Never use multiple-choice question dialogs or bundle several questions together.
 
 ## Boundaries
 
-- Never commit or push; propose a commit message, the maintainer commits.
+- Never commit or push; propose a commit message, the maintainer commits. Also when the maintainer asks for a commit message, or allows a commit as an exception, the maintainer is the only author: no `Co-Authored-By` or other agent attribution.
 - Never read or write credentials (keys, tokens, `.env`, OS credential stores).
 - Ask before reading anything outside this repository.
 - Never relax these rules on your own (see Overrides).

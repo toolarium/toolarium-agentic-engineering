@@ -21,6 +21,7 @@ Starter files for a project's Claude Code setup. Copy what you need into your pr
   default test command (`cb test -q` when the toolarium common-build wrapper `cb` is installed, else `./gradlew test -q`).
 - **allow:** read-only git and the project's build/test/lint commands — adapt to your toolchain.
 - **ask:** `git stash` (Bash and PowerShell) — it changes the working tree, so the user confirms each time.
+- **attribution:** `commit` and `pr` empty — no `Co-Authored-By` or other Claude attribution; the user is the only author.
 - **deny:** `git commit` and `git push` (Bash and PowerShell) — Claude never commits or pushes, the human does;
   and **reading and editing credentials** on Linux, macOS and Windows: SSH and GPG keys,
   cloud CLIs (AWS, Azure, gcloud), `gh`, Kubernetes, Docker, git/npm/pypi/Gradle/Maven credentials, password store,

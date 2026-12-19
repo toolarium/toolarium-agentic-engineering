@@ -6,6 +6,8 @@ Generic rules for every project, installed by `cb --install agentic-engineering`
 ## Collaboration
 
 - Ask questions in the chat as plain text: one question at a time, short, with a recommendation if there is one.
+- Go through open decisions one by one: ask the first, wait for the answer, then ask the next. Never list several
+  decisions to be answered at once, also not as a numbered list at the end of a message.
 - Never use multiple-choice question dialogs or bundle several questions together.
   (Rationale: dialog-style questions fragment the conversation, bypass context, and undermine the discipline of
   asking one focused question. This rule is enforced by the harness, not just stated in text.)
@@ -31,7 +33,7 @@ Before you report a task as finished:
 
 ## Boundaries
 
-- Never commit or push; propose a commit message, the user commits.
+- Never commit or push; propose a commit message, the user commits. Also when the user asks for a commit message, or allows a commit as an exception, the user is the only author: no `Co-Authored-By` or other agent attribution in commits and pull requests.
 - Never read or write credentials: SSH/GPG keys, cloud and CLI tokens, registry credentials, OS credential stores,
   `.env` files, private keys.
 - Ask before reading anything outside the current project.
