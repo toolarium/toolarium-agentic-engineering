@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.1]
+### Fixed
+- The setup no longer prints `No such file or directory` errors for common-build config folders in
+  `~/.common-build/conf` that have no `lastCheck.properties`; such folders are skipped.
+
 ## [0.6.0]
 ### Added
 - Quarkus skills: `%test.quarkus.log.file.rotation.rotate-on-boot = false` for services with a log file in their tests

@@ -148,8 +148,10 @@ currentConfigVersion() {
 	for file in "$1"/*.tsp; do [ -f "$file" ] && tspFile="$file"; done
 	if [ -n "$tspFile" ]; then
 		version=$(tr -d '\r' < "$tspFile" | awk 'NR == 1 { print $1 }')
+	elif [ -f "$1/lastCheck.properties" ]; then
+		version=$(tr -d '\r' < "$1/lastCheck.properties" | sed -n 's/^version=//p' | head -n 1)
 	else
-		version=$(tr -d '\r' < "$1/lastCheck.properties" 2>/dev/null | sed -n 's/^version=//p' | head -n 1)
+		return 0
 	fi
 	[ -n "$version" ] && [ -d "$1/$version" ] && printf '%s\n' "$1/$version"
 }
