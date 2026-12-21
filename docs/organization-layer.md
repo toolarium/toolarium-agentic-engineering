@@ -57,9 +57,10 @@ copy cb keeps, `parent/` holds the fetched general config (see
   rule of one organization therefore also applies in the projects of another one. cb keeps older versions of a
   config on disk; only the version cb currently uses counts (the newest `<date>.tsp`, else `version=` in
   `lastCheck.properties`).
-- **`skills/`** are not installed. At session start, the hook lists the organization's skills with their
-  `description` and the path of their `SKILL.md`; Claude reads a skill when the task touches its topic. Write a
-  precise `description` (what the skill covers and *when* to use it). Prefix skill names with the organization
+- **`skills/`** are not installed. At session start, the hook lists each layer's skills folder once and then name
+  and `description` of every skill; Claude reads `<folder>/<name>/SKILL.md` when the task touches its topic. Write a
+  precise `description` (what the skill covers and *when* to use it), **at most about 150 characters** (see
+  [Size of the session-start context](#size-of-the-session-start-context)). Prefix skill names with the organization
   (e.g. `acme-event-client`).
 - **`project-types/<type>.txt`** adds the organization's skills to a project type. The organization list is combined
   with the base list `project-types/<type>.txt`; `include <type>` reuses another type's list (for example
@@ -152,7 +153,8 @@ How the general config is combined with the organization:
 
 1. `cb --install agentic-engineering` installs layer 1 and runs the setup.
 2. At the start of every session, the `project-type-context` hook resolves the project's organization and adds the
-   `rules.md` and skills (description and path) of the organization and its general config, plus the relevant skills
+   `rules.md` and skills (name and description, within the
+   [size budget](#size-of-the-session-start-context)) of the organization and its general config, plus the relevant skills
    of the project type of all layers, to the context — a few hundred tokens instead of the full guidelines. During
    the session, `organization-hooks` runs the hooks of both and the data-privacy hooks use both `conf/` folders.
 3. New or changed organization deny/ask rules need a new setup run. cb runs it after installing a new version; to
@@ -168,6 +170,34 @@ How the general config is combined with the organization:
 
 Without Git Bash (Windows, PowerShell setup), no hooks are registered, so only the organization's deny/ask rules are
 active.
+
+## Size of the session-start context
+
+Claude Code caps a hook's `additionalContext` at 10,000 characters. Above that it keeps only a preview of the first
+2,000 characters and saves the rest to a file that Claude is not asked to read
+([hooks reference](https://code.claude.com/docs/en/hooks#json-output), last verified 2026-12-21). Everything after
+the preview, such as most of the skills, would be lost.
+
+The `project-type-context` hook therefore keeps its context within a **budget of 8,000 characters**:
+
+1. Project type, `rules.md` and `definition-of-done.md` of both layers come first and are never shortened.
+2. The skills get the rest of the budget. If the full descriptions don't fit, they are shortened at a word boundary
+   (to the same maximum length, at least 60 characters); if that doesn't fit either, only the skill names are
+   listed. One line in the context says so.
+3. If the context still exceeds 10,000 characters — rules and Definition of Done too large, or far too many skills —
+   the hook puts a warning at the start of the context (so it is within the preview) and returns it as
+   `systemMessage`, a warning shown to the user. The part after the preview, such as skill names, is then lost:
+   shorten the organization config.
+
+To keep the full descriptions, keep the total small:
+
+| Part | Recommended size |
+|---|---|
+| `rules.md` + `definition-of-done.md` (both layers) | together under 2,000 characters |
+| skill `description` | at most about 150 characters; with the name and the list markup about 200 per skill |
+| number of skills (both layers) | up to about 30 with full descriptions; with names only, about 6,000 characters of names (`- <name>` per line, about 150–250 skills) |
+
+Prefer fewer, broader skills over many narrow ones.
 
 ## Why skills instead of imports
 

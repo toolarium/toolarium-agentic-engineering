@@ -133,8 +133,19 @@ test_project_type_context() {
 	printf '%s\n' 'Use \"acme\" tools\tand C:\\acme paths.' > "$TMPDIR/org-context.expected"
 	assert "valid JSON with rules, quotes, tab and backslash" "isValidJson '$TMPDIR/org-context.json' && grep -qFf '$TMPDIR/org-context.expected' '$TMPDIR/org-context.json'"
 	assert "organization rules with their path" "grep -q 'Organization rules (.*org/agentic/rules.md)' '$TMPDIR/org-context.json'"
-	assert "organization skill with description and path" "grep -q -- '- acme-event-client: acme event client. Use when sending events. (.*org/agentic/skills/acme-event-client/SKILL.md)' '$TMPDIR/org-context.json'"
-	assert "folded description joined" "grep -q -- '- acme-folded: folded first line second line (' '$TMPDIR/org-context.json'"
+	assert "organization skills folder once, then skill with description" "[ \$(grep -o 'org/agentic/skills' '$TMPDIR/org-context.json' | wc -l) -eq 1 ] && grep -q 'Skills of the organization (.*org/agentic/skills):\\\\n- acme-event-client: acme event client. Use when sending events.\\\\n' '$TMPDIR/org-context.json'"
+	assert "folded description joined" "grep -q -- '- acme-folded: folded first line second line\"' '$TMPDIR/org-context.json'"
+	mkdir -p "$org/skills/acme-bom" "$org/skills/acme-blank" "$org/skills/acme-plain" "$org/skills/acme-quoted"
+	printf -- '\357\273\277---\r\nname: acme-bom\r\ndescription: bom description\r\n---\r\n' > "$org/skills/acme-bom/SKILL.md"
+	printf -- '---\nname: acme-blank\ndescription: >\n  first paragraph\n\n  second paragraph\n   \nlicense: x\n---\n' > "$org/skills/acme-blank/SKILL.md"
+	printf -- '---\r\nname: acme-plain\r\ndescription: plain first line\r\n  second line\r\n  third line\r\nlicense: x\r\n---\r\nbody\r\n' > "$org/skills/acme-plain/SKILL.md"
+	printf -- "---\nname: acme-quoted\ndescription: 'quoted first line\n  second line'\n---\nbody\n" > "$org/skills/acme-quoted/SKILL.md"
+	runHook "$orgConfig" > "$TMPDIR/org-context.json"
+	assert "plain multi-line description joined (CRLF)" "grep -q -- '- acme-plain: plain first line second line third line\\\\n' '$TMPDIR/org-context.json'"
+	assert "quoted multi-line description joined, quotes removed" "grep -q -- '- acme-quoted: quoted first line second line\"' '$TMPDIR/org-context.json'"
+	assert "UTF-8 BOM before the front matter ignored" "grep -q -- '- acme-bom: bom description\\\\n' '$TMPDIR/org-context.json'"
+	assert "blank lines inside a block: description continues" "grep -q -- '- acme-blank: first paragraph second paragraph\\\\n' '$TMPDIR/org-context.json'"
+	rm -rf "$org/skills/acme-bom" "$org/skills/acme-blank" "$org/skills/acme-plain" "$org/skills/acme-quoted"
 
 	echo "TEST: project-type-context adds the general config the organization inherits (parent/)"
 	parent="$orgConfig/parent/agentic"
@@ -148,7 +159,7 @@ test_project_type_context() {
 	runHook "$orgConfig" > "$TMPDIR/parent-context.json"
 	assert "valid JSON with the general config" "isValidJson '$TMPDIR/parent-context.json'"
 	assert "general rules first, then organization rules" "[ \"\$(grep -o 'General rules of the organization (.*org/parent/agentic/rules.md)\|Organization rules (' '$TMPDIR/parent-context.json' | head -n 1 | cut -c1-7)\" = 'General' ] && grep -q 'Organization rules (' '$TMPDIR/parent-context.json'"
-	assert "general skill listed with its path" "grep -q -- '- general-api: general api guide (.*org/parent/agentic/skills/general-api/SKILL.md)' '$TMPDIR/parent-context.json'"
+	assert "general skills folder first, then the organization's" "grep -q 'Skills of the general config (.*org/parent/agentic/skills):\\\\n- general-api: general api guide\\\\nSkills of the organization (' '$TMPDIR/parent-context.json'"
 	assert "organization skill replaces the general skill of the same name" "! grep -q 'parent version' '$TMPDIR/parent-context.json' && [ \$(grep -o -- '- acme-event-client:' '$TMPDIR/parent-context.json' | wc -l) -eq 1 ]"
 	assert "general project-type list added" "grep -q 'general-database-skill' '$TMPDIR/parent-context.json'"
 	assert "Definition of Done of both layers, general first" "[ \"\$(grep -o 'General Definition of Done\|Organization Definition of Done' '$TMPDIR/parent-context.json' | head -n 1)\" = 'General Definition of Done' ] && grep -q 'general done item' '$TMPDIR/parent-context.json' && grep -q 'organization done item' '$TMPDIR/parent-context.json'"
@@ -170,6 +181,51 @@ test_project_type_context() {
 	printf 'hooks=off\n' > "$p/.toolarium-agentic-engineering"
 	printf '| 2026-12-08 | toolarium-agentic-engineering hooks | off | test | someone |\n' > "$p/AGENTS.md"
 	assert "opted out: no output" "[ -z \"\$(runHook '')\" ]"
+}
+
+test_project_type_context_budget() {
+	echo "TEST: project-type-context stays within the hook output limit with many skills"
+	p="$TMPDIR/ptype-budget"
+	orgConfig="$TMPDIR/org-budget"
+	parent="$orgConfig/parent/agentic"
+	mkdir -p "$p" "$orgConfig/agentic/skills/acme-last"
+	hook="$hookDir/project-type-context.sh"
+	runHook() { rm -f "$TMPDIR"/claude-agentic-org-*; echo '{}' | (cd "$p" && PATH="$fakeCbBin:$PATH" FAKE_ORGANIZATION_CONFIG="$orgConfig" CLAUDE_PROJECT_DIR="$p" bash "$hook"); }
+	allNamesListed() { # file, first, last: every general-skill-<n> and acme-last listed as an entry
+		for i in $(seq "$2" "$3"); do grep -qE -- '\\n- general-skill-with-a-long-name-'"$i"'(:|\\n|")' "$1" || return 1; done
+		grep -q -- '\\n- acme-last' "$1"
+	}
+	contextSize() { sed 's/^.*"additionalContext": "//; s/"}}$//; s/\\n/\n/g' "$1" | wc -m; } # characters of the context (JSON escapes count double)
+	printf 'projectType=quarkus\n' > "$p/gradle.properties"
+	printf '# rules\n- organization rule\n' > "$orgConfig/agentic/rules.md"
+	printf -- '---\nname: acme-last\ndescription: last organization skill\n---\n' > "$orgConfig/agentic/skills/acme-last/SKILL.md"
+	long="Use when working on the domain services of the organization; covers conventions, naming, configuration, error handling, retries, logging, metrics, tests and review points that differ from the generic guidelines."
+	for i in $(seq 10 44); do
+		mkdir -p "$parent/skills/general-skill-with-a-long-name-$i"
+		printf -- '---\nname: general-skill-with-a-long-name-%s\ndescription: >\n  Skill %s. %s\n  %s\n---\n' "$i" "$i" "$long" "$long" > "$parent/skills/general-skill-with-a-long-name-$i/SKILL.md"
+	done
+	mkdir -p "$orgConfig/agentic/skills/acme-nospace" "$orgConfig/agentic/skills/general-skill-with-a-long-name-44"
+	printf -- '---\nname: acme-nospace\ndescription: %s\n---\n' "$(printf 'Ü%.0s' $(seq 1 400))" > "$orgConfig/agentic/skills/acme-nospace/SKILL.md"
+	: > "$orgConfig/agentic/skills/general-skill-with-a-long-name-44/SKILL.md"
+	assert "35 long descriptions: hook succeeds" "runHook > '$TMPDIR/budget.json'"
+	assert "35 long descriptions: valid JSON below the budget" "isValidJson '$TMPDIR/budget.json' && [ \$(contextSize '$TMPDIR/budget.json') -le 8000 ]"
+	assert "35 long descriptions: rules first, every skill name listed" "grep -q 'organization rule.*Organization skills' '$TMPDIR/budget.json' && allNamesListed '$TMPDIR/budget.json' 10 44"
+	assert "35 long descriptions: shortened, and said so" "grep -q 'Descriptions are shortened' '$TMPDIR/budget.json' && grep -q -- '- general-skill-with-a-long-name-10: Skill 10\\. Use when .*\\.\\.\\.\\\\n' '$TMPDIR/budget.json'"
+	assert "description without a space: name only, no partial character" "grep -q -- '\\\\n- acme-nospace\\\\n' '$TMPDIR/budget.json' && ! grep -q 'Ü' '$TMPDIR/budget.json'"
+	assert "empty organization SKILL.md: listed, replaces the general skill" "[ \$(grep -o -- '- general-skill-with-a-long-name-44' '$TMPDIR/budget.json' | wc -l) -eq 1 ] && grep -q 'Skills of the organization (.*\\\\n- general-skill-with-a-long-name-44\"' '$TMPDIR/budget.json'"
+
+	for i in $(seq 45 129); do
+		mkdir -p "$parent/skills/general-skill-with-a-long-name-$i"
+		printf -- '---\nname: x\ndescription: Skill %s. %s\n---\n' "$i" "$long" > "$parent/skills/general-skill-with-a-long-name-$i/SKILL.md"
+	done
+	runHook > "$TMPDIR/budget.json"
+	assert "120 skills: valid JSON below the budget" "isValidJson '$TMPDIR/budget.json' && [ \$(contextSize '$TMPDIR/budget.json') -le 8000 ]"
+	assert "120 skills: names only, and said so, every name listed" "grep -q 'Only skill names are listed' '$TMPDIR/budget.json' && ! grep -q 'name-10: ' '$TMPDIR/budget.json' && allNamesListed '$TMPDIR/budget.json' 10 129"
+	assert "within the limit: no warning" "! grep -q 'systemMessage' '$TMPDIR/budget.json'"
+
+	awk 'BEGIN { for (i = 0; i < 100; i++) print "- organization rule line " i ", long enough to make the rules file large on its own" }' > "$orgConfig/agentic/rules.md"
+	assert "rules over the limit: hook succeeds" "runHook > '$TMPDIR/budget.json'"
+	assert "rules over the limit: valid JSON, warning first and as systemMessage" "isValidJson '$TMPDIR/budget.json' && grep -q '\"additionalContext\": \"Warning: toolarium-agentic-engineering: the organization context has' '$TMPDIR/budget.json' && grep -q '\"systemMessage\": \"toolarium-agentic-engineering: ' '$TMPDIR/budget.json'"
 }
 
 test_organization_hooks() {
@@ -471,6 +527,7 @@ chmod +x "$fakeCbBin/cb"
 test_credential_hook
 test_opt_out
 test_project_type_context
+test_project_type_context_budget
 test_organization_hooks
 test_data_privacy
 test_doc_header_hook

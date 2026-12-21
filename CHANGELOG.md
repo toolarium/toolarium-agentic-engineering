@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.2]
+### Fixed
+- Organization skills are no longer lost at session start when an organization or its general config has many
+  skills: the session-start context is kept within Claude Code's limit for hook output (10,000 characters) by
+  shortening or leaving out skill descriptions, so every skill name stays listed. If the organization's rules alone
+  are too large for the limit, a warning tells the user. Session start is also faster with many skills. Recommended
+  sizes for organization rules and skill descriptions are documented in the organization layer.
+- Descriptions of organization skills are read in full: also when written over several lines without `>` or `|`,
+  when they contain blank lines, and when the `SKILL.md` starts with a UTF-8 byte order mark.
+
 ## [0.6.1]
 ### Fixed
 - The setup no longer prints `No such file or directory` errors for common-build config folders in
