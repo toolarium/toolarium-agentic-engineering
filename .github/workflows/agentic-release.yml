@@ -193,8 +193,11 @@ jobs:
           # verify excluded files are NOT in the archives
           echo ""
           echo "Verifying exclusions in .tgz:"
-          for pattern in '.github/' 'test/' '.gitattributes' '.gitignore' 'CLAUDE.md' '.claude/'; do
-            if tar -tzf "/tmp/$ARCHIVE_NAME.tgz" | grep -qF "$pattern"; then
+          # match whole path components: 'test' must not match e.g. experiments/...-end-to-end-test/
+          tar -tzf "/tmp/$ARCHIVE_NAME.tgz" > /tmp/archive-list.txt
+          for pattern in '.github' 'test' '.gitattributes' '.gitignore' 'CLAUDE.md' '.claude'; do
+            regex="(^|/)$(printf '%s' "$pattern" | sed 's/\./\\./g')(/|\$)"
+            if grep -qE "$regex" /tmp/archive-list.txt; then
               echo "  FAIL: $pattern found in archive!"
               exit 1
             else
