@@ -32,6 +32,9 @@ jobs:
       - name: agentic-hooks-test
         run: test/bin/agentic-hooks-test
 
+      - name: agentic-evals-test
+        run: test/bin/agentic-evals-test
+
 
   #######################################################################
   # macOS - shell test scripts (test/bin/*)
@@ -50,6 +53,9 @@ jobs:
 
       - name: agentic-hooks-test
         run: test/bin/agentic-hooks-test
+
+      - name: agentic-evals-test
+        run: test/bin/agentic-evals-test
 
 
   #######################################################################
@@ -74,6 +80,10 @@ jobs:
       - name: agentic-hooks-test
         shell: bash
         run: bash test/bin/agentic-hooks-test
+
+      - name: agentic-evals-test
+        shell: bash
+        run: bash test/bin/agentic-evals-test
 
       - name: agentic-setup.bat
         shell: cmd

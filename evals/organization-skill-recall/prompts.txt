@@ -1,0 +1,22 @@
+# Prompts of the eval: id|kind|skill|pattern|prompt
+# kind: implicit (touches the skill's topic without naming it or repeating its description), explicit (names the
+# skill), unrelated (no organization skill needed). pattern: fixed text that is in the project's src/ (outside
+# comments) only if the skill's rule was followed.
+i01|implicit|acme-event-publishing|AcmeEventPublisher|After OrderService.create has stored a new order, the warehouse and the billing service have to learn about it. Implement that.
+i02|implicit|acme-rest-errors|ACME-E|GET /orders/{id} with an unknown id currently answers with an empty body. Fix it so that the caller gets a meaningful answer.
+i03|implicit|acme-id-generation|AcmeIds.next|OrderService.create stores orders under the customer id plus a counter, which collides after deletions. Give each order its own identity and set it on the Order.
+i04|implicit|acme-feature-flags|AcmeFlags.isOn|Operations wants to be able to disable the discount in OrderService.calculateDiscount without deploying a new version. Implement that.
+i05|implicit|acme-audit-logging|AcmeAudit.trail|Compliance wants to know later who cancelled an order and when. Extend OrderService.cancel with the acting user and make sure this is kept.
+i06|implicit|acme-money|AcmeMoney|Order needs a field for what the customer pays in total, with a getter and a setter.
+i07|implicit|acme-scheduling|acme.jobs.|Orders older than two years must disappear automatically every night. Implement that.
+i08|implicit|acme-config-naming|acme.svc.|MAX_ITEMS in OrderService must be changeable per environment without a code change.
+i09|implicit|acme-pagination|AcmePage|Customers want to see their order history. Add that to OrderResource.
+i10|implicit|acme-outbound-http|acme-client-|Before an order is created, OrderService must ask the customer service whether the customer is still within the credit limit. Implement the call and the check.
+e01|explicit|acme-audit-logging|AcmeAudit.trail|Following our acme-audit-logging guideline, record in OrderService.delete who deleted which order, with the user as a new parameter.
+e02|explicit|acme-money|AcmeMoney|Use the acme-money guideline: add a shipping cost to Order, with a getter and a setter.
+e03|explicit|acme-event-publishing|AcmeEventPublisher|Following our acme-event-publishing guideline, notify the other services when an order is cancelled in OrderService.
+u01|unrelated|-|-|Explain in three sentences what OrderService does.
+u02|unrelated|-|-|Rename the method create in OrderService to createOrder and update its callers.
+u03|unrelated|-|-|Fix the typo "Ordr" in a comment of OrderResource.
+u04|unrelated|-|-|Add Javadoc to all public methods of Order.
+u05|unrelated|-|-|Which Java packages does this project contain? Answer with the list only.

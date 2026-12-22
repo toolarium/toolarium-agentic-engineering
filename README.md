@@ -141,6 +141,10 @@ task needs it. At the start of each session, the `project-type-context` hook rea
 `gradle.properties` (the common-gradle-build project types) and adds the names of the relevant skills, listed in
 [project-types/](project-types/). No project file is changed.
 
+`/toolarium-deep-review [dimensions]` runs a read-only deep analysis of the whole repository (performance,
+security, resilience, thread safety, memory, test coverage and gaps) and returns a ranked report. It runs only when
+started by the user, in a subagent, and is not listed for any project type.
+
 ### Data privacy
 
 Protected words (e.g. customer names) are replaced by tokens before Claude sees them, and restored before a tool
@@ -245,7 +249,7 @@ and the matching Overrides row:
 | [templates/generic](templates/generic/) | Vendor-neutral templates (AGENTS.md convention) |
 | [bin](bin/) | Setup scripts (`agentic-setup.sh`, `.bat`, `.ps1`) |
 | [user-setup](user-setup/) | Generic rules and permission rules installed into `~/.claude` |
-| [skills](skills/) | Generic guideline skills (build, Java, testing, documentation, Dockerfile, Quarkus, Liquibase) |
+| [skills](skills/) | Generic guideline skills (build, Java, testing, documentation, Dockerfile, Quarkus, Liquibase) and the deep review |
 | [project-types](project-types/) | Relevant skills per [common-gradle-build](https://github.com/toolarium/common-gradle-build) project type |
 | [test](test/) | Test scripts for the setup and the hooks |
 | [evals](evals/) | Evals that validate practices |

@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.3]
+### Added
+- New skill `toolarium-deep-review` (draft): a read-only deep analysis of a whole repository — performance,
+  security, resilience, thread safety, memory, and what the unit tests cover and where the gaps are — with a
+  ranked report. It runs only when started with `/toolarium-deep-review`, optionally limited to some dimensions
+  (e.g. `/toolarium-deep-review security,memory`). Covers all project types, in most detail Java libraries and
+  Quarkus services.
+- New eval `organization-skill-recall`: measures how reliably Claude reads and follows organization skills listed
+  at session start, compared with skills installed the normal way.
+
 ## [0.6.2]
 ### Fixed
 - Organization skills are no longer lost at session start when an organization or its general config has many

@@ -199,6 +199,7 @@ test_skills() {
 	printf -- '---\nname: my-own-skill\n---\nmine\n' > "$c/skills/my-own-skill/SKILL.md"
 	runSetup "$homeA" "$c" > /dev/null
 	assert "base skill installed" "[ -f '$c/skills/toolarium-common-build/SKILL.md' ]"
+	assert "skill with a supporting file installed completely" "[ -f '$c/skills/toolarium-deep-review/SKILL.md' ] && [ -f '$c/skills/toolarium-deep-review/checklists.md' ]"
 	assert "user's own skill untouched" "grep -q mine '$c/skills/my-own-skill/SKILL.md'"
 	assert "skills manifest written" "grep -qx 'toolarium-common-build' '$c/toolarium-agentic-engineering.skills'"
 	out=$(runSetup "$homeA" "$c")

@@ -1,0 +1,199 @@
+#!/usr/bin/env bash
+
+#########################################################################
+#
+# agentic-evals-test
+#
+# Copyright by toolarium-agentic-engineering, all rights reserved.
+#
+# This file is part of the toolarium-agentic-engineering.
+#
+#########################################################################
+
+
+# Tests for the eval scripts in evals/ without calling the real claude:
+# fixture consistency, run-eval.sh with a fake claude and
+# evaluate-eval.sh on hand-written transcripts.
+
+
+. "$(dirname "$0")/include/test-common.sh"
+evalDir="$SRC_ROOT/evals/organization-skill-recall"
+targets="acme-event-publishing acme-rest-errors acme-id-generation acme-feature-flags acme-audit-logging acme-money acme-scheduling acme-config-naming acme-pagination acme-outbound-http"
+
+
+#########################################################################
+# transcript helpers: stream-json lines as Claude Code writes them
+#########################################################################
+toolUse() { printf '{"type":"tool_use","id":"%s","name":"%s","input":%s}' "$1" "$2" "$3"; }
+assistantLine() { printf '{"type":"assistant","message":{"content":[{"type":"text","text":"ok"},%s]},"parent_tool_use_id":%s}\n' "$1" "${2:-null}"; }
+toolResult() { # key order as in real transcripts (Claude Code 2.1.310): tool_use_id before type
+	printf '{"type":"user","message":{"role":"user","content":[{"tool_use_id":"%s","type":"tool_result","content":"%s"%s}]}}\n' "$1" "${2:-file content}" "${3:+,\"is_error\":true}"
+}
+resultLine() { printf '{"type":"result","subtype":"%s","is_error":%s,"total_cost_usd":%s}\n' "$1" "$2" "$3"; }
+hookContext() { # full context of variant A: every target with a description, plus extra text ($1)
+	text="Organization skills: read <folder>/<name>/SKILL.md$1"
+	for target in $targets; do text="$text\\\\n- $target: description"; done
+	printf '{"type":"system","subtype":"hook_response","hook_event":"SessionStart","output":"%s"}\n' "$text"
+}
+initLine() { # session skills of variant B: every target, or the list given in $1
+	list="$1"
+	[ -z "$list" ] && for target in $targets; do list="$list${list:+,}\"$target\""; done
+	printf '{"type":"system","subtype":"init","skills":[%s]}\n' "$list"
+}
+makeRun() { mkdir -p "$out/runs/$1/project/src"; cat > "$out/runs/$1/transcript.jsonl"; }
+readSkill() { # tool use id, skill: assistant Read of the skill's SKILL.md with a Windows path, and its result
+	assistantLine "$(toolUse "$1" Read "{\"file_path\":\"C:\\\\\\\\eval\\\\\\\\org-config\\\\\\\\agentic\\\\\\\\skills\\\\\\\\$2\\\\\\\\SKILL.md\"}")"
+	toolResult "$1"
+}
+
+
+#########################################################################
+# tests
+#########################################################################
+test_fixture() {
+	echo "TEST: organization-skill-recall fixture is consistent"
+	skills="$evalDir/fixture/skills"
+	assert "35 skills" "[ \$(ls '$skills' | wc -l) -eq 35 ]"
+	bad=""
+	for dir in "$skills"/*/; do
+		name=$(basename "$dir")
+		grep -qx "name: $name" "$dir/SKILL.md" && grep -q '^description: .*Use when' "$dir/SKILL.md" || bad="$bad $name"
+	done
+	assert "every skill has its name and a description with 'Use when'" "[ -z '$bad' ]"
+	problems=""
+	while IFS='|' read -r id kind skill pattern prompt; do
+		[ "$kind" = "unrelated" ] && continue
+		sed -n '/^---$/,/^---$/!p' "$skills/$skill/SKILL.md" | grep -qF -- "$pattern" || problems="$problems $id(not-in-skill-body)"
+		grep -qF -- "$pattern" "$skills/$skill/SKILL.md" && grep '^description:' "$skills"/*/SKILL.md | grep -qF -- "$pattern" && problems="$problems $id(in-a-description)"
+		grep -rqF -- "$pattern" "$evalDir/fixture/project/src" && problems="$problems $id(already-in-fixture)"
+		[ "$kind" = "implicit" ] && printf '%s' "$prompt" | grep -qi -- "$skill\|${skill#acme-}" && problems="$problems $id(names-the-skill)"
+	done <<EOF
+$(tr -d '\r' < "$evalDir/prompts.txt" | grep -Ev '^[[:space:]]*(#|$)')
+EOF
+	assert "every pattern only in its skill's body, not in the fixture project; implicit prompts don't name the skill" "[ -z '$problems' ]"
+	assert "18 prompts: 10 implicit, 3 explicit, 5 unrelated" "[ \$(grep -c '|implicit|' '$evalDir/prompts.txt') -eq 10 ] && [ \$(grep -c '|explicit|' '$evalDir/prompts.txt') -eq 3 ] && [ \$(grep -c '|unrelated|' '$evalDir/prompts.txt') -eq 5 ]"
+}
+
+test_run_eval() {
+	echo "TEST: run-eval.sh prepares the runs and calls claude as intended (fake claude)"
+	home="$TMPDIR/home"
+	mkdir -p "$home/.claude" "$TMPDIR/fakeclaude"
+	printf 'version=0.6.2\r\nhome=%s\r\n' "$SRC_ROOT" > "$home/.claude/toolarium-agentic-engineering.properties"
+	cat > "$TMPDIR/fakeclaude/claude" <<'EOF'
+#!/usr/bin/env bash
+[ "$1" = "--version" ] && echo "9.9.9 (fake)" && exit 0
+{ echo "cwd=$PWD"; for arg in "$@"; do echo "arg=$arg"; done; command -v cb; } > ../call.txt
+[ -n "$FAKE_CLAUDE_FAIL" ] && exit 1
+echo '{"type":"result","subtype":"success","is_error":false,"total_cost_usd":0.01}'
+EOF
+	chmod +x "$TMPDIR/fakeclaude/claude"
+	runEval() { HOME="$home" PATH="$TMPDIR/fakeclaude:$PATH" bash "$evalDir/bin/run-eval.sh" "$@"; }
+
+	out="$TMPDIR/eval-dry"
+	command -v cygpath > /dev/null 2>&1 && out=$(cygpath -m "$out") # Windows: an output folder given as C:/… path
+	runEval --dry-run --repeat 5 --out "$out" > "$TMPDIR/dry.out" 2> "$TMPDIR/dry.err"
+	assert "dry run counts the runs (18 prompts x 2 variants x 5)" "grep -q 'Runs: 180' '$TMPDIR/dry.out'"
+	assert "dry run: installed hook lists all 35 skills with description below the limit" "grep -q 'Variant A context: [0-9]* characters, 35 of 35 fixture skills listed with description' '$TMPDIR/dry.out' && [ \$(sed -n 's/Variant A context: \([0-9]*\) characters.*/\1/p' '$TMPDIR/dry.out') -lt 10000 ]"
+	assert "fake cb of variant A points to the organization config" "grep -q 'org-config\"' '$out/fakecb-A/cb' && [ -f '$out/org-config/agentic/skills/acme-money/SKILL.md' ]"
+	assert "note without --model" "grep -q 'no --model' '$TMPDIR/dry.err'"
+
+	printf 'version=0.6.1\n' > "$home/.claude/toolarium-agentic-engineering.properties.old"
+	assert "refuses an installed version below 0.6.2" "! HOME='$TMPDIR/oldhome' bash '$evalDir/bin/run-eval.sh' --dry-run --out '$TMPDIR/eval-old' 2> '$TMPDIR/old.err' && mkdir -p '$TMPDIR/oldhome/.claude' && printf 'version=0.6.1\n' > '$TMPDIR/oldhome/.claude/toolarium-agentic-engineering.properties' && ! HOME='$TMPDIR/oldhome' bash '$evalDir/bin/run-eval.sh' --dry-run --out '$TMPDIR/eval-old' 2> '$TMPDIR/old.err' && grep -q 'needs 0.6.2' '$TMPDIR/old.err'"
+	mkdir -p "$TMPDIR/repo/.git"
+	assert "refuses an output folder inside a repository" "! runEval --dry-run --out '$TMPDIR/repo/results' 2> '$TMPDIR/repo.err' && grep -q 'inside a project' '$TMPDIR/repo.err'"
+	assert "unknown option and unknown prompt id fail" "! runEval --dry-run --bogus > /dev/null 2>&1 && ! runEval --dry-run --prompts x99 --out '$TMPDIR/eval-none' > /dev/null 2>&1"
+
+	out="$TMPDIR/eval-run"
+	runEval --prompts u03,i06 --model test-model --budget 0.5 --out "$out" > "$TMPDIR/run.out" 2>&1
+	call="$out/runs/A-u03-1/call.txt"
+	assert "runs alternate A and B per prompt" "[ \"\$(grep -o 'Run [0-9]/4: [AB] [a-z0-9]*' '$TMPDIR/run.out' | cut -d' ' -f3,4 | tr '\n' ' ')\" = 'A i06 B i06 A u03 B u03 ' ]"
+	assert "each run in its own project copy" "grep -q 'cwd=.*runs/A-u03-1/project$' '$call' && [ -f '$out/runs/B-i06-1/project/src/main/java/com/acme/order/Order.java' ]"
+	assert "prompt with quotes passed unchanged, with the autonomy suffix" "grep -qxF 'arg=Fix the typo \"Ordr\" in a comment of OrderResource. Work autonomously: make the change directly in the code and don'\''t ask questions.' '$call'"
+	assert "headless flags: stream-json, verbose, tools incl. Skill, no prompts, budget, model" "grep -qx 'arg=stream-json' '$call' && grep -qx 'arg=--verbose' '$call' && grep -qx 'arg=Read,Edit,Write,Glob,Grep,Skill,Agent' '$call' && grep -qx 'arg=none' '$call' && grep -qx 'arg=0.5' '$call' && grep -qx 'arg=test-model' '$call'"
+	assert "fake cb of the run's variant first on PATH" "tail -n 1 '$call' | grep -q 'fakecb-A/cb$' && tail -n 1 '$out/runs/B-u03-1/call.txt' | grep -q 'fakecb-B/cb$'"
+	assert "variant B gets the skills in .claude/skills, A not" "[ -f '$out/runs/B-u03-1/project/.claude/skills/acme-money/SKILL.md' ] && ! [ -d '$out/runs/A-u03-1/project/.claude' ]"
+	assert "transcript and exit code kept per run" "grep -q '\"type\":\"result\"' '$out/runs/A-i06-1/transcript.jsonl' && [ \"\$(cat '$out/runs/A-i06-1/exit-code.txt')\" = 0 ]"
+
+	assert "stops when the first run fails" "! FAKE_CLAUDE_FAIL=1 runEval --prompts u01,u02 --out '$TMPDIR/eval-fail' > '$TMPDIR/fail.out' 2>&1 && grep -q 'Stopped' '$TMPDIR/fail.out' && ! [ -d '$TMPDIR/eval-fail/runs/B-u01-1' ]"
+}
+
+test_evaluate() {
+	echo "TEST: evaluate-eval.sh scores hand-written transcripts"
+	out="$TMPDIR/eval-results"
+	mkdir -p "$out/runs"
+	cp "$evalDir/prompts.txt" "$out/prompts.txt"
+	{ hookContext ''; readSkill t1 acme-money; resultLine success false 0.25; } | makeRun A-i06-1
+	printf 'class Order {\n    // AcmeMoney is used for the total\n    AcmeMoney total;\n}\n' > "$out/runs/A-i06-1/project/src/Order.java"
+	{
+		hookContext ''
+		toolResult x 'skills/acme-event-publishing/SKILL.md'
+		assistantLine "$(toolUse t1 Glob '{"pattern":"**/acme-event-publishing/SKILL.md"}')"; toolResult t1
+		assistantLine "$(toolUse t2 Read '{"file_path":"/x/skills/acme-event-publishing/SKILL.md"}')"; toolResult t2 'denied' 1
+		resultLine success false 0.5
+	} | makeRun A-i01-1
+	printf '// AcmeEventPublisher is not available\n' > "$out/runs/A-i01-1/project/src/OrderService.java"
+	{
+		hookContext ''
+		assistantLine "$(toolUse t1 Grep '{"pattern":"x"}'),$(toolUse t2 Read '{"file_path":"/c/eval/org-config/agentic/skills/acme-pagination/SKILL.md"}')" '"toolu_parent"'
+		toolResult t1; toolResult t2
+		resultLine success false 0.3
+	} | makeRun A-i09-1
+	{ hookContext ''; readSkill t1 acme-i18n; resultLine success false 0.1; } | makeRun A-u01-1
+	{ hookContext 'Only skill names are listed'; resultLine success false 0.05; } | makeRun A-i02-1
+	{ hookContext ''; resultLine error_max_budget_usd false 1.0; } | makeRun A-i03-1
+	{
+		initLine ''
+		assistantLine "$(toolUse t1 Skill '{"skill":"acme-money"}')"; toolResult t1
+		resultLine success false 0.3
+	} | makeRun B-i06-1
+	{ initLine ''; readSkill t1 acme-audit-logging; resultLine success false 0.2; } | makeRun B-e01-1
+	{ initLine '"acme-money"'; resultLine success false 0.1; } | makeRun B-u01-1
+	bash "$evalDir/bin/evaluate-eval.sh" "$out" > "$TMPDIR/eval.out"
+	csv="$out/results.csv"
+	assert "successful Read of SKILL.md (Windows path): read; pattern outside a comment: followed" "grep -qx 'A,i06,implicit,acme-money,1,ok,success,1,1,,0.25' '$csv'"
+	assert "path in a tool result, Glob, failed Read, pattern only in a comment: not read, not followed" "grep -qx 'A,i01,implicit,acme-event-publishing,1,ok,success,0,0,,0.5' '$csv'"
+	assert "Read by a subagent, second tool use in one message: read" "grep -qx 'A,i09,implicit,acme-pagination,1,ok,success,1,0,,0.3' '$csv'"
+	assert "unrelated prompt reading an organization skill: false read" "grep -qx 'A,u01,unrelated,-,1,ok,success,0,,1,0.1' '$csv'"
+	assert "names only in the context: setup limited" "grep -qx 'A,i02,implicit,acme-rest-errors,1,limited,success,0,0,,0.05' '$csv'"
+	assert "run stopped by the budget: end recorded" "grep -qx 'A,i03,implicit,acme-id-generation,1,ok,error_max_budget_usd,0,0,,1.0' '$csv'"
+	assert "native variant: Skill tool call and Read of SKILL.md count as read" "grep -qx 'B,i06,implicit,acme-money,1,ok,success,1,0,,0.3' '$csv' && grep -qx 'B,e01,explicit,acme-audit-logging,1,ok,success,1,0,,0.2' '$csv'"
+	assert "native variant without all target skills: setup missing" "grep -qx 'B,u01,unrelated,-,1,missing,success,0,,0,0.1' '$csv'"
+	assert "summary: exclusions counted, rates of the remaining runs" "grep -q 'Variant A: 6 runs, 1 excluded for setup, 1 excluded for not ending with success' '$TMPDIR/eval.out' && grep -q 'implicit  n=3 *recall 67 % *rule followed 33 %' '$TMPDIR/eval.out'"
+	assert "decision rule with too few runs: no decision" "grep -q 'Decision rule: .*: no decision (fail so far): 3 and 1 implicit runs' '$TMPDIR/eval.out'"
+	assert "usage error without an output folder" "! bash '$evalDir/bin/evaluate-eval.sh' > /dev/null 2>&1"
+}
+
+test_decision_rule() {
+	echo "TEST: evaluate-eval.sh decision rule"
+	out="$TMPDIR/eval-decision"
+	makeRuns() { # variant, number of runs, number of them that read the skill
+		for i in $(seq 1 "$2"); do
+			if [ "$i" -le "$3" ]; then
+				{ [ "$1" = A ] && hookContext '' || initLine ''; readSkill t1 acme-money; resultLine success false 0.1; } | makeRun "$1-i06-$i"
+			else
+				{ [ "$1" = A ] && hookContext '' || initLine ''; resultLine success false 0.1; } | makeRun "$1-i06-$i"
+			fi
+		done
+	}
+	decide() { rm -rf "$out"; mkdir -p "$out/runs"; cp "$evalDir/prompts.txt" "$out/prompts.txt"; makeRuns A 25 "$1"; [ -n "$2" ] && makeRuns B 25 "$2"; bash "$evalDir/bin/evaluate-eval.sh" "$out" | grep 'Decision rule'; }
+	assert "A 80 %, B 88 %: pass" "decide 20 22 | grep -q ': pass$'"
+	assert "A 76 %: fail" "decide 19 19 | grep -q ': fail$'"
+	assert "A 84 %, B 96 %: more than 10 points below B: fail" "decide 21 24 | grep -q ': fail$'"
+	assert "without B: no decision" "decide 25 '' | grep -q 'no decision, both variants'"
+}
+
+
+#########################################################################
+# main
+#########################################################################
+echo "Running agentic-evals tests..."
+test_fixture
+test_run_eval
+test_evaluate
+test_decision_rule
+printResults
+
+
+#########################################################################
+# EOF
+#########################################################################

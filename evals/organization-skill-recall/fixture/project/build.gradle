@@ -1,0 +1,5 @@
+dependencies {
+    implementation "io.quarkus:quarkus-rest-jackson"
+    implementation "io.quarkus:quarkus-scheduler"
+    implementation "com.acme:acme-commons:4.2.0"
+}
