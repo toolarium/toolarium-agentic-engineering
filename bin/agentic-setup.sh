@@ -16,7 +16,7 @@
 # - ~/.claude/CLAUDE.md: a managed block importing user-setup/rules.md
 # - ~/.claude/settings.json: managed permission rules (user-setup/permissions.txt
 #   plus the deny/ask rules of all organization configs found), disabled
-#   auto/bypass modes, the credential, override, project-type, data-privacy
+#   auto/bypass modes, the credential, git-write, override, project-type, data-privacy
 #   and organization-hooks hooks
 # - ~/.claude/skills: the guideline skills (on-demand loading)
 # - ~/.claude/agents: the subagents of user-setup/agents (e.g. the reviewer)
@@ -37,7 +37,7 @@
 [ -z "$CB_LINEHEADER" ] && CB_LINEHEADER=".: "
 blockBegin="<!-- toolarium-agentic-engineering:begin (managed by agentic-setup.sh, do not edit) -->"
 blockEnd="<!-- toolarium-agentic-engineering:end -->"
-hookMarkers="hooks/block-credential-access.sh|hooks/check-override-recorded.sh|hooks/project-type-context.sh|hooks/data-privacy-pre-tool-use.sh|hooks/data-privacy-post-tool-use.sh|hooks/organization-hooks.sh"
+hookMarkers="hooks/block-credential-access.sh|hooks/block-git-write.sh|hooks/check-temp-script.sh|hooks/check-override-recorded.sh|hooks/project-type-context.sh|hooks/data-privacy-pre-tool-use.sh|hooks/data-privacy-post-tool-use.sh|hooks/organization-hooks.sh"
 timestamp=$(date '+%Y%m%d-%H%M%S')
 
 
@@ -255,6 +255,21 @@ writeManagedHooks() {
           "type": "command",
           "command": "bash \\"$hookPath/block-credential-access.sh\\"",
           "statusMessage": "Checking for credential access"
+        },
+        {
+          "type": "command",
+          "command": "bash \\"$hookPath/block-git-write.sh\\"",
+          "statusMessage": "Checking for git commit, push and stash"
+        }
+      ]
+    },
+    {
+      "matcher": "Bash",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "bash \\"$hookPath/check-temp-script.sh\\"",
+          "statusMessage": "Checking script in the temp work folder"
         }
       ]
     },

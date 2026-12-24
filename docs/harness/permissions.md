@@ -19,9 +19,9 @@ or a rule gap can get past permissions; it cannot get past a correctly configure
 |---|---|---|
 | **allow** | Runs without a prompt | Read-only and routine, reversible actions (run tests, read files, local edits) |
 | **ask** | A human approves each time | Outward-facing or hard-to-reverse actions (deploy, send, install) |
-| **deny** | Never runs | Secrets, destructive commands, out-of-scope systems, version-control writes (commit, push) |
+| **deny** | Never runs | Secrets, destructive commands, out-of-scope systems, version-control writes (commit, push, stash) |
 
-Version control stays in human hands: the agent never commits or pushes — it proposes a commit message, the human
+Version control stays in human hands: the agent never commits, pushes or stashes — it proposes a commit message, the human
 reviews the change and commits. The human is also the only author: commit messages and pull requests carry no
 `Co-Authored-By` or other agent attribution (in Claude Code: `"attribution": {"commit": "", "pr": ""}`).
 

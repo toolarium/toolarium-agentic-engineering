@@ -15,10 +15,6 @@
       "WebFetch(domain:docs.claude.com)",
       "WebFetch(domain:modelcontextprotocol.io)"
     ],
-    "ask": [
-      "Bash(git stash *)",
-      "PowerShell(git stash *)"
-    ],
     "deny": [
       "AskUserQuestion",
       "Edit(//**/.toolarium-agentic-engineering)",
@@ -26,6 +22,8 @@
       "Bash(git push *)",
       "PowerShell(git commit *)",
       "PowerShell(git push *)",
+      "Bash(git stash *)",
+      "PowerShell(git stash *)",
 
       "Read(~/.ssh/**)",
       "Read(~/.gnupg/**)",
@@ -130,6 +128,11 @@
             "type": "command",
             "command": "bash \"${CLAUDE_PROJECT_DIR}/templates/claude-code/hooks/block-credential-access.sh\"",
             "statusMessage": "Checking for credential access"
+          },
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/templates/claude-code/hooks/block-git-write.sh\"",
+            "statusMessage": "Checking for git commit, push and stash"
           }
         ]
       }

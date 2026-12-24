@@ -80,7 +80,10 @@ findRelaxations() {
 	newRules=$(printf '%s\n' "$newSettings" | listRules)
 
 	printf '%s\n' "$oldRules" | grep -E '^(deny|ask)	' | while IFS= read -r rule; do
-		printf '%s\n' "$newRules" | grep -Fxq "$rule" || echo "removed ${rule%%	*} rule ${rule#*	}"
+		printf '%s\n' "$newRules" | grep -Fxq "$rule" && continue
+		# ask changed to deny is a tightening
+		printf '%s\n' "$newRules" | grep -Fxq "deny	${rule#*	}" && continue
+		echo "removed ${rule%%	*} rule ${rule#*	}"
 	done
 	printf '%s\n' "$newRules" | grep -E '^(allow|additionalDirectories)	' | while IFS= read -r rule; do
 		printf '%s\n' "$oldRules" | grep -Fxq "$rule" || echo "added ${rule%%	*} entry ${rule#*	}"

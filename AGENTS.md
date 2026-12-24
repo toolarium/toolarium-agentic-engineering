@@ -105,7 +105,7 @@ Principles, patterns and anti-patterns follow the same spirit: context, the idea
 
 ## Boundaries
 
-- Never commit or push; propose a commit message, the maintainer commits. Also when the maintainer asks for a commit message, or allows a commit as an exception, the maintainer is the only author: no `Co-Authored-By` or other agent attribution.
+- Never commit, push or stash with git, also not through scripts, aliases, build tasks or other tools; propose a commit message, the maintainer commits. Also when the maintainer asks for a commit message, or allows a commit as an exception, the maintainer is the only author: no `Co-Authored-By` or other agent attribution.
 - Never read or write credentials (keys, tokens, `.env`, OS credential stores).
 - Ask before reading anything outside this repository.
 - Never relax these rules on your own (see Overrides).

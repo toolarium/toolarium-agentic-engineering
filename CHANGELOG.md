@@ -4,6 +4,35 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.4]
+### Added
+- New hook `block-git-write`: Claude is denied `git commit`, `git push` and `git stash` also in forms the deny rules
+  don't match, e.g. `git -C <dir> push` or `bash -c "git push"`. Commands that only mention such a git command are denied
+  as well. It is a safety net, not a guarantee: a script or build task that runs git is not recognized. There is no
+  project opt-out.
+- Routine local commands run without a permission prompt: `cd`, `mkdir`, `git status`, `git diff`, `git log`,
+  `git show` and `git ls-files` (asked with `--output` or `--no-index`, and for `git diff` with paths outside the
+  project). The setup adds them as allow rules to the user settings; organizations can still only add deny and ask
+  rules.
+- Temp work folder: Claude creates, reads and changes files in `<temp>/toolarium-agentic-engineering/` without a
+  prompt and keeps its temporary files there. The new hook `check-temp-script` checks shell scripts in this folder
+  before they run: scripts with forbidden actions (git commit, push or stash, credentials, deny rules) are denied,
+  and all others are asked as before. Without Git Bash (Windows), the hook is not active.
+
+### Changed
+- `git stash` is denied for Claude in all projects; before, it was asked.
+- `/toolarium-deep-review` splits the work over subagents that run in parallel, usually one per dimension and in large
+  repositories also by module, and has the critical, high and medium findings checked by an independent subagent. It
+  is meant to be faster and more thorough in large repositories, but uses more tokens.
+- `/toolarium-deep-review` writes its report to `docs/review/<yyyymmdd>-<run number>.md` in the reviewed repository and
+  shows the findings in the chat as a table sorted by severity. Tests run on a temporary copy of the repository.
+- User rules: Claude calls `cb` directly and no longer runs `source cb --setenv`, to avoid repeated permission
+  prompts. If the cb environment is needed, it is set in the shell before Claude is started.
+
+### Fixed
+- The credential check also recognizes names in upper case, `.env` files with several suffixes, and a `.env` file named
+  after `.env.example` or at the start of a line.
+
 ## [0.6.3]
 ### Added
 - New skill `toolarium-deep-review` (draft): a read-only deep analysis of a whole repository — performance,

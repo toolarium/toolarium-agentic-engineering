@@ -82,12 +82,18 @@ test_fresh_install() {
 	runSetup "$homeA" "$c" > /dev/null
 	assert "settings.json is valid JSON" "isValidJson '$c/settings.json'"
 	assert "deny rule present once" "[ \$(count '$c/settings.json' '\"Bash(git commit *)\"') -eq 1 ]"
+	assert "git stash denied, not asked" "awk '/\"deny\": \\[/ { d = 1 } d && /Bash\\(git stash/ { f = 1 } END { exit !f }' '$c/settings.json' && [ \$(count '$c/settings.json' '\"Bash(git stash *)\"') -eq 1 ]"
+	assert "allow rules installed, without sed and awk" "awk '/\"allow\": \\[/ { a = 1 } a && /\\]/ { a = 0 } a && /Bash\\((mkdir|git ls-files) \\*\\)/ { n++ } END { exit n != 2 }' '$c/settings.json' && ! grep -q 'Bash(sed\|Bash(awk' '$c/settings.json'"
+	assert "cd and temp work folder allowed" "awk '/\"allow\": \\[/ { a = 1 } a && /\\]/ { a = 0 } a && /Bash\\(cd \\*\\)|(Read|Edit)\\(.*\\/toolarium-agentic-engineering\\/\\*\\*\\)/ { n++ } END { exit n != 7 }' '$c/settings.json'"
+	assert "git options for any path asked" "awk '/\"ask\": \\[/ { a = 1 } a && /\\]/ { a = 0 } a && /Bash\\(git \\* --(output|no-index)\\*\\)/ { n++ } END { exit n != 2 }' '$c/settings.json'"
 	assert "auto mode disabled" "grep -q '\"disableAutoMode\": \"disable\"' '$c/settings.json'"
 	assert "no agent attribution in commits and pull requests" "grep -q '\"commit\": \"\"' '$c/settings.json' && grep -q '\"pr\": \"\"' '$c/settings.json'"
 	if [ "$IMPL" = "powershell" ]; then
 		assert "no hooks registered (no Bash)" "! grep -q 'block-credential-access.sh' '$c/settings.json'"
 	else
 		assert "credential hook registered" "grep -q 'home-a/templates/claude-code/hooks/block-credential-access.sh' '$c/settings.json'"
+		assert "git-write hook registered" "[ \$(count '$c/settings.json' 'home-a/templates/claude-code/hooks/block-git-write.sh') -eq 1 ]"
+		assert "temp-script hook registered" "[ \$(count '$c/settings.json' 'home-a/templates/claude-code/hooks/check-temp-script.sh') -eq 1 ]"
 		assert "data-privacy hooks registered" "grep -q 'hooks/data-privacy-pre-tool-use.sh' '$c/settings.json' && grep -q 'hooks/data-privacy-post-tool-use.sh' '$c/settings.json'"
 	fi
 	assert "CLAUDE.md imports the rules" "grep -q '^@.*home-a/user-setup/rules.md' '$c/CLAUDE.md'"
@@ -154,6 +160,17 @@ EOF
 	assert "one import block, pointing to B" "grep -q 'home-b/user-setup/rules.md' '$c/CLAUDE.md' && ! grep -q 'home-a' '$c/CLAUDE.md' && [ \$(count '$c/CLAUDE.md' 'toolarium-agentic-engineering:begin') -eq 1 ]"
 }
 
+test_migrate_stash_rule() {
+	echo "TEST: git stash changes from ask to deny on update"
+	c="$TMPDIR/claude15"
+	mkdir -p "$c"
+	printf '{\n  "permissions": {\n    "ask": [\n      "Bash(npm publish *)",\n      "Bash(git stash *)",\n      "PowerShell(git stash *)"\n    ]\n  }\n}\n' > "$c/settings.json"
+	printf 'ask Bash(git stash *)\nask PowerShell(git stash *)\n' > "$c/toolarium-agentic-engineering.managed"
+	runSetup "$homeA" "$c" > /dev/null
+	assert "rule present once, in deny" "[ \$(count '$c/settings.json' '\"Bash(git stash *)\"') -eq 1 ] && awk '/\"ask\": \\[/ { a = 1 } a && /git stash/ { f = 1 } a && /\\]/ { a = 0 } END { exit f }' '$c/settings.json'"
+	assert "user ask rule kept" "grep -q 'Bash(npm publish \*)' '$c/settings.json'"
+}
+
 test_invalid_json() {
 	echo "TEST: invalid settings.json is not touched"
 	c="$TMPDIR/claude5"
@@ -167,7 +184,7 @@ test_invalid_json() {
 	assert "error message" "grep -q 'Could not merge' '$TMPDIR/err5'"
 
 	echo "TEST: settings with a wrong type are not touched"
-	for wrong in '"permissions": "x"' '"permissions": null' '"permissions": { "deny": "x" }' '"permissions": { "ask": null }' \
+	for wrong in '"permissions": "x"' '"permissions": null' '"permissions": { "deny": "x" }' '"permissions": { "ask": null }' '"permissions": { "allow": "x" }' \
 			'"hooks": []' '"hooks": { "PreToolUse": "x" }' '"attribution": "x"'; do
 		c="$TMPDIR/claude6"
 		rm -rf "$c" && mkdir -p "$c"
@@ -382,6 +399,7 @@ rm -f "$homeB/user-setup/agents/reviewer.md"
 
 test_fresh_install
 test_keep_user_settings
+test_migrate_stash_rule
 test_invalid_json
 test_claude_md_trailing_lines
 test_empty_rule_list

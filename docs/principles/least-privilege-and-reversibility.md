@@ -46,8 +46,7 @@ In this repository:
 - Inside the project, reading is routine; every read outside it is asked — `auto` and `bypassPermissions` modes are
   disabled so no classifier or bypass decides instead.
 - Credentials are denied for both reading and writing, on Linux, macOS and Windows.
-- `git commit` and `git push` are denied, `git stash` is asked — changes stay in the working tree for the maintainer
-  to review.
+- `git commit`, `git push` and `git stash` are denied — changes stay in the working tree for the maintainer to review.
 - Before changing the user's global settings, a timestamped backup was made.
 
 ## Anti-patterns

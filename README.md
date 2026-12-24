@@ -34,8 +34,8 @@ product owner       agent proposes,     agent, small        reviewer agent,     
 | Done and accepted | engineer and product owner — never the agent | — |
 | Deploy | a human or the pipeline | prepares manifests and pipelines; no production access |
 
-One person can hold several roles; an agent never holds one. The setup enforces what must always hold (no commits
-or pushes by the agent, no credentials, no relaxed rules without a recorded override). See
+One person can hold several roles; an agent never holds one. The setup enforces what must always hold (no commits,
+pushes or stashes by the agent, no credentials, no relaxed rules without a recorded override). See
 [Human roles and agent support](docs/practices/human-roles-and-agent-support.md) and the principle
 [Humans own intent and accountability](docs/principles/humans-own-intent-and-accountability.md).
 
@@ -128,7 +128,7 @@ version, run the setup again.
 | File in `~/.claude` | Change |
 |---|---|
 | `CLAUDE.md` | Adds a marked block that imports [user-setup/rules.md](user-setup/rules.md) (collaboration, workflow, Definition of Done (agent part), boundaries, toolarium conventions) |
-| `settings.json` | Adds the rules of [user-setup/permissions.txt](user-setup/permissions.txt) (deny `git commit`/`git push` and reading or writing credentials, ask before `git stash`) plus the deny/ask rules of all organization configs found, disables the `auto` and `bypassPermissions` modes and the agent attribution in commits and pull requests (`attribution`), and registers the hooks [block-credential-access](templates/claude-code/hooks/block-credential-access.sh), [check-override-recorded](templates/claude-code/hooks/check-override-recorded.sh), [project-type-context](templates/claude-code/hooks/project-type-context.sh), [organization-hooks](templates/claude-code/hooks/organization-hooks.sh) and the data-privacy hooks ([pre](templates/claude-code/hooks/data-privacy-pre-tool-use.sh), [post](templates/claude-code/hooks/data-privacy-post-tool-use.sh)) |
+| `settings.json` | Adds the rules of [user-setup/permissions.txt](user-setup/permissions.txt) (deny `git commit`/`git push`/`git stash` and reading or writing credentials, allow read-only git commands, `cd`, `mkdir` and files in the temp work folder `<temp>/toolarium-agentic-engineering/`) plus the deny/ask rules of all organization configs found, disables the `auto` and `bypassPermissions` modes and the agent attribution in commits and pull requests (`attribution`), and registers the hooks [block-credential-access](templates/claude-code/hooks/block-credential-access.sh), [block-git-write](templates/claude-code/hooks/block-git-write.sh), [check-temp-script](templates/claude-code/hooks/check-temp-script.sh) (checks scripts in the temp work folder), [check-override-recorded](templates/claude-code/hooks/check-override-recorded.sh), [project-type-context](templates/claude-code/hooks/project-type-context.sh), [organization-hooks](templates/claude-code/hooks/organization-hooks.sh) and the data-privacy hooks ([pre](templates/claude-code/hooks/data-privacy-pre-tool-use.sh), [post](templates/claude-code/hooks/data-privacy-post-tool-use.sh)) |
 | `skills/` | Installs the guideline skills of [skills/](skills/) — loaded only when a task needs them |
 | `agents/` | Installs the subagents of [user-setup/agents/](user-setup/agents/): the read-only [reviewer](user-setup/agents/reviewer.md) |
 | `toolarium-agentic-engineering.managed`, `.skills`, `.agents` | The rules, skills and agents added by the setup, so an update can remove what is no longer provided |
@@ -141,9 +141,13 @@ task needs it. At the start of each session, the `project-type-context` hook rea
 `gradle.properties` (the common-gradle-build project types) and adds the names of the relevant skills, listed in
 [project-types/](project-types/). No project file is changed.
 
-`/toolarium-deep-review [dimensions]` runs a read-only deep analysis of the whole repository (performance,
-security, resilience, thread safety, memory, test coverage and gaps) and returns a ranked report. It runs only when
-started by the user, in a subagent, and is not listed for any project type.
+`/toolarium-deep-review [dimensions]` runs a deep analysis of the whole repository (performance, security,
+resilience, thread safety, memory, test coverage and gaps). It changes nothing except its report file, and runs only when
+started by the user and is not listed for any project type. The work is split over parallel subagents (at most 8 for
+the analysis), and a separate subagent checks the findings from medium severity upwards. The report is written to
+`docs/review/<yyyymmdd>-<run number>.md` in the reviewed repository, and the chat shows the findings as a table sorted by
+severity. Most of the subagents are the `reviewer` subagent, so a model set with `--reviewer-model` also applies to the
+deep review.
 
 ### Data privacy
 
@@ -220,7 +224,7 @@ The setup applies to all projects. A project can opt out of parts of it:
 |---|---|
 | Hooks (credential check, override check, project types and organization context, organization hooks, data privacy) | A file `.toolarium-agentic-engineering` in the project root with the line `hooks=off`, **and** a row for it in the Overrides table of the project's `AGENTS.md` or `CLAUDE.md` — without the row the hooks stay active. Only a human can create or change the file: the agent is denied editing it, also through the shell. |
 | Rules text (imported via `~/.claude/CLAUDE.md`) | Not yet verified: Claude Code's `claudeMdExcludes` setting in the project's `.claude/settings.local.json`, listing the absolute path of your user `CLAUDE.md` (e.g. `"claudeMdExcludes": ["C:/Users/<you>/.claude/CLAUDE.md"]`). This also hides your own notes in that file. Check the result with `/memory`. |
-| Deny rules and locked modes | Not per project, by design: a deny in user settings can't be lifted by a project. The only way is starting Claude Code with `--setting-sources project,local`, which skips **all** user settings for that session. |
+| Deny rules, locked modes and the git commit/push/stash check (hook `block-git-write`) | Not per project, by design: a deny in user settings can't be lifted by a project, and `hooks=off` does not apply to this hook. The only way is starting Claude Code with `--setting-sources project,local`, which skips **all** user settings for that session. |
 
 Example `.toolarium-agentic-engineering`:
 

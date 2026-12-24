@@ -49,7 +49,9 @@ and supports principles 2 (verification over trust) and 5 (least privilege).
 
 **Evidence in this repository:**
 
-- "Claude never commits or pushes" — enforced by deny rules in `.claude/settings.json`, one line in `CLAUDE.md`.
+- "Claude never commits, pushes or stashes" — enforced by deny rules in `.claude/settings.json` and the hook
+  [block-git-write.sh](../../templates/claude-code/hooks/block-git-write.sh) for other spellings, one line in
+  `CLAUDE.md`. A script that runs git still gets past both; pushing is only ruled out without push credentials.
 - "Every doc has a valid header" — enforced by the `PostToolUse` hook `.claude/hooks/check-doc-header.sh`, which
   tells Claude exactly which header fields are missing or invalid.
 

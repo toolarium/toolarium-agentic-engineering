@@ -41,7 +41,7 @@
 
 ## Boundaries
 
-- Never commit or push; propose a commit message, a human commits. Also when a human asks for a commit message, or allows a commit as an exception, the human is the only author: no `Co-Authored-By` or other agent attribution in commits and pull requests.
+- Never commit, push or stash with git, also not through scripts, aliases, build tasks or other tools; propose a commit message, a human commits. Also when a human asks for a commit message, or allows a commit as an exception, the human is the only author: no `Co-Authored-By` or other agent attribution in commits and pull requests.
 - Never read or write credentials: SSH/GPG keys, cloud and CLI tokens, registry credentials, OS credential stores,
   `.env` files, private keys.
 - Ask before reading anything outside this repository.

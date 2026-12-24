@@ -16,7 +16,7 @@
 #
 # Variables (-v):
 # - settingsFile:   current settings.json (may be missing or empty)
-# - managedFile:    managed rules, one per line: <deny|ask> <rule>
+# - managedFile:    managed rules, one per line: <allow|deny|ask> <rule>
 # - oldManagedFile: rules managed by the previous run (may be missing)
 # - hooksFile:      JSON object {"<event>": [<hook groups>], ...}
 # - hookMarkers:    |-separated strings identifying managed hook groups
@@ -105,6 +105,7 @@ BEGIN {
 	attributionId = ensureChild(rootId, "attribution", "o")
 	setPrimitive(attributionId, "commit", "\"\"")
 	setPrimitive(attributionId, "pr", "\"\"")
+	mergeRules(permissionsId, "allow")
 	mergeRules(permissionsId, "ask")
 	mergeRules(permissionsId, "deny")
 	mergeHooks(rootId, managedHooksId)

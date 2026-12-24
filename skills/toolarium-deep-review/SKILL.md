@@ -1,9 +1,8 @@
 ---
 name: toolarium-deep-review
-description: Deep analysis of a whole repository (library or service) for performance, security, resilience, thread safety and memory, plus what unit tests cover and where the gaps are; read-only, ends with a ranked report. Started only by the user with /toolarium-deep-review [dimensions].
+description: Deep analysis of a whole repository (library or service) for performance, security, resilience, thread safety and memory, plus what unit tests cover and where the gaps are; changes no code, runs parallel subagents and writes a report sorted by severity to docs/review. Started only by the user with /toolarium-deep-review [dimensions].
 argument-hint: "[performance,security,resilience,thread-safety,memory,tests]"
 disable-model-invocation: true
-context: fork
 ---
 
 # Deep Review
@@ -11,54 +10,154 @@ context: fork
 Status: **draft** — the procedure and checklists are not yet validated by an experiment; the report says so in its
 last section.
 
-Analyse the whole repository in the current folder and report. **Change nothing**: no edits, no commits, no
-dependency updates, no fixes — suggested fixes go into the report only. This skill runs in a general subagent
-because it needs a shell for the build; the read-only `reviewer` subagent has none, so read-only is your duty here.
+Analyse the whole repository in the current folder and report. **Change nothing** except the new report file in
+`docs/review/`, which only you write: no other edits, no commits, no dependency updates, no fixes — suggested fixes go
+into the report only. Subagents write nothing in the repository; the tests run on a temporary copy.
+
+You are the **orchestrator**: map the repository, start the subagents, merge their results and write the report.
+Leave the analysis itself to the subagents, so that your context stays small.
 
 **Dimensions**: `$ARGUMENTS`. Empty means all: performance, security, resilience, thread-safety, memory, tests.
 Accept obvious variants (`perf`, `thread safety`, `concurrency`, `coverage`); if a name matches no dimension, say so
-at the start of the report and check the ones that match (all, if none does).
-
-The checklists are in [checklists.md](checklists.md): for each selected dimension, the generic part plus the parts
-for the project — Java for every Java project, Quarkus in addition for a Quarkus service, "Other types" otherwise —
-and the section "Java libraries" for a library. They are starting points, not limits: report any other real problem
-of the same dimension.
+at the start of the summary, in the report and in the chat, and check the ones that match (all, if none does).
 
 **Scope**: production code and its configuration. Leave out generated code (`build/`, `target/`,
-`generated-sources`, `node_modules`), and treat test code, test fixtures and examples only under the tests
-dimension — a password in a test fixture is no security finding unless it looks real.
+`generated-sources`, `node_modules`) and earlier reports (`docs/review/`; don't use them as input), and treat test
+code, test fixtures and examples only under the tests dimension — a password in a test fixture is no security finding
+unless it looks real.
 
 ## Procedure
 
-1. **Map the repository.** Read the project's `AGENTS.md`/`CLAUDE.md` first. Then: project type (`projectType` in
-   `gradle.properties`, else from the build files), Java version (toolchain, `sourceCompatibility`, base image),
-   framework versions, modules, entry points (REST resources, messaging consumers, schedulers, `main`),
-   configuration and profiles, persistence, external calls, and the main dependencies with their versions. Note the
-   size: number of source and test files.
-2. **Build and test** — only when the tests dimension is selected; otherwise skip to step 3.
-   - Before running, look at what the tests reach: test profiles (`%test`, `src/test/resources`) pointing to real
-     hosts other than `localhost`, credentials from the environment, tests tagged as integration tests. Don't run
-     tests that would reach real external systems; report them under "Not checked". Containers started by the
-     tests themselves (Dev Services, Testcontainers) are fine.
-   - Run with cb: `cb test -q` (fallback `./gradlew test`; other build tools: the project's test command). Record
-     failing, skipped and disabled tests.
-   - Coverage: if the build has a JaCoCo report task (`jacocoTestReport` in the build or in `cb tasks`), run it
-     (`cb jacocoTestReport`) and read `build/reports/jacoco/`. Otherwise map each main class to its tests by name
-     and by what the tests call, and say that no coverage was measured.
-   - If the build can't run, say so and continue with reading only.
-3. **Analyse each selected dimension** with its checklist. Read the code where the risk is — entry points, shared
-   state, I/O, external calls, configuration — rather than every file. In a large repository, cover the most
-   critical modules first and say what was left out. Check version-dependent points against the versions found in
-   step 1.
-4. **Use the guideline skills as the standard** where they apply, by reading their `SKILL.md` in the sibling folder
-   of this skill (`../<name>/SKILL.md`): `toolarium-java-coding-standards`, `toolarium-java-testing`,
-   `toolarium-quarkus-external-service-access`, `toolarium-quarkus-application-properties`,
-   `toolarium-quarkus-health-checks`, `toolarium-quarkus-prometheus`, `toolarium-quarkus-build`,
-   `toolarium-liquibase`, `toolarium-dockerfile`. If the session context or the project's instruction files name
-   organization guideline skills, read and apply those too. Report deviations; don't repeat their rules.
-5. **Verify every finding** against the code before reporting it: the `file:line` exists and shows the problem, and
-   nothing elsewhere already handles it (a global timeout, a framework default, a wrapper, a newer runtime). Drop
-   what you can't show. Mark a finding `suspected` if it depends on runtime behaviour you could not check.
+### 1. Map the repository
+
+Read the project's `AGENTS.md`/`CLAUDE.md` first. Then: project type (`projectType` in `gradle.properties`, else
+from the build files), Java version (toolchain, `sourceCompatibility`, base image), framework versions, modules,
+entry points (REST resources, messaging consumers, schedulers, `main`), configuration and profiles, persistence,
+external calls, and the main dependencies with their versions. Note the number of source and test files. Search and
+list rather than reading whole source files, and write the result as a short map (at most about 40 lines).
+
+Record the state that is reviewed now, for the report: commit (`git rev-parse --short HEAD`) and `git status --short`.
+
+### 2. Split the work
+
+| Repository | Analysis subagents |
+|---|---|
+| Small (up to about 50 production source files) | one for all selected dimensions except tests, one for tests |
+| Medium | one per selected dimension |
+| Large (more than about 500 production source files, or several large modules) | one per selected dimension; split the dimensions with the most risk further by module |
+
+- At most 8 analysis subagents. If that does not cover a large repository, take the most critical modules first and
+  list the rest under "Not checked".
+- The tests dimension always has exactly one subagent, the only one that runs the build.
+
+### 3. Analyse in parallel
+
+Start all analysis subagents **in one message**, so they run at the same time:
+
+- **tests**: a `general-purpose` subagent, because it needs a shell.
+- **all others**: the read-only `reviewer` subagent; if it is not installed, `general-purpose`.
+
+Then wait for all of them; don't analyse the same code yourself in the meantime. If one fails or returns nothing
+usable, start it once more; if it fails again, list its part under "Not checked".
+
+A subagent knows only its brief. Give each one:
+
+- the repository path, the map from step 1, its dimension and its modules;
+- that it reviews **existing code of the whole scope, not a change**, and that the severities and return format of
+  the brief replace its default ones;
+- the scope rule above, and that it changes nothing and starts no further subagents;
+- the absolute path of `checklists.md` in the base directory of this skill, and which parts to read: for its
+  dimension the generic part, plus Java for every Java project, Quarkus for a Quarkus service, and "Other types"
+  where the repository has a frontend, scripts, a Dockerfile or Kubernetes files; the section "Java libraries" for
+  a library. They are starting points, not limits: report any other real problem of the same dimension;
+- the absolute paths of the guideline skills that apply to its dimension (see below);
+- the [analysis rules](#analysis-rules), the [severities](#severity) and the [return format](#return-format), copied
+  into the brief;
+- for tests: the [test rules](#test-rules), copied as well.
+
+**Guideline skills** are the standard where they apply; they are in the sibling folders of this skill
+(`../<name>/SKILL.md`): `toolarium-java-coding-standards`, `toolarium-java-testing`,
+`toolarium-quarkus-external-service-access`, `toolarium-quarkus-application-properties`,
+`toolarium-quarkus-health-checks`, `toolarium-quarkus-prometheus`, `toolarium-quarkus-build`, `toolarium-liquibase`,
+`toolarium-dockerfile`. If the session context or the project's instruction files name organization guideline
+skills, pass those too.
+
+### 4. Merge
+
+Combine the findings. Merge entries with the same cause, also across dimensions (an unclosed connection can come
+from both memory and resilience): keep the highest severity and name all dimensions.
+
+### 5. Verify independently
+
+Give all critical, high and medium findings to a **new** `reviewer` subagent (else `general-purpose`) that did not
+take part in the analysis; with more than about 15 findings, split them over two or three in parallel. Test gaps are
+not verified. The brief has:
+
+- the repository path, the map, and for each finding its number, location, claim, impact and severity;
+- the task: try to **disprove** each finding. Does `file:line` exist and show the problem, does something elsewhere
+  already handle it (a global timeout, a framework default, a wrapper, a newer runtime), and is the severity right?
+- that these are findings about **existing code, not a change** with a requirement;
+- the [severities](#severity), copied into the brief; they replace the subagent's default ones;
+- for a finding observed by running the tests: the test output, and that it counts as proof of the failure;
+- the return format, which replaces the subagent's default one: **one line for every finding**, also the confirmed
+  ones, with its number, `confirmed`, `refuted` or `suspected` (depends on runtime behaviour that can't be checked by
+  reading), the reason, and a corrected severity if needed;
+- that it changes nothing, starts no further subagents and never shows the value of a secret.
+
+Drop refuted findings, mark suspected ones, apply corrected severities, sort again by severity and renumber all
+findings from 1 without gaps, the low ones last. If a verdict looks wrong, check the code yourself. Mark every finding without a verdict as not independently verified; if verification failed
+completely, say so in the summary.
+
+### 6. Report
+
+1. **Write the [report](#report)** to `docs/review/<yyyymmdd>-<run number>.md` in the reviewed repository, with today's
+   date. The run number is the highest one of that day plus 1, starting at 1 (`20261224-1.md`, then `20261224-2.md`);
+   never overwrite an existing report. Create the folder if it is missing.
+2. **Answer in the chat** with the summary, one table of all findings sorted by severity (critical, high, medium,
+   low), the test result if tests were selected, and the path of the report file:
+
+   | # | Severity | Dimension | Finding | Location | Status |
+   |---|---|---|---|---|---|
+
+   `#` is the number of the finding in the report; status is `confirmed`, `suspected` or `not verified`. If there are
+   more than about 30 findings, show the low ones only as a count.
+3. If the file can't be written, say so and give the full report in the chat instead.
+4. If there are security findings, remind the user to check them before committing the report, above all in a public
+   repository.
+5. Compare `git status --short` with the state from step 1. If anything besides the report changed, tell the user what,
+   and don't revert it: the user may have been working in the meantime.
+
+## Analysis rules
+
+- Read the code where the risk is — entry points, shared state, I/O, external calls, configuration — rather than
+  every file. In a large scope, cover the most critical parts first and say what was left out.
+- Check version-dependent points against the versions in the map.
+- Report deviations from the guideline skills; don't repeat their rules.
+- Check every finding against the code before returning it: the `file:line` exists and shows the problem, and
+  nothing elsewhere already handles it. Drop what you can't show. Mark a finding `suspected` if it depends on
+  runtime behaviour you could not check.
+- Never show the value of a secret, only its location.
+
+## Test rules
+
+- Before running, look at what the tests reach: test profiles (`%test`, `src/test/resources`) pointing to real
+  hosts other than `localhost`, credentials from the environment, tests tagged as integration tests. Don't run
+  tests that would reach real external systems; report them as not checked. Containers started by the tests
+  themselves (Dev Services, Testcontainers) are fine.
+- **Never build in the repository itself**: a build can change sources, e.g. common-gradle-build raises the version of
+  an older Quarkus service or migrates it. Copy the working tree to a new temporary folder outside the repository, into
+  a subfolder with the same name as the repository, without `.git`, build output, `node_modules` and credential files.
+  Run all builds there, report paths relative to the repository, and delete only this copy at the end. If the build
+  fails only because it runs in a copy, or stops for a migration, report the tests as not run, with the reason.
+- Run with cb: `cb test -q` (fallback `./gradlew test`; other build tools: the project's test command). Record
+  failing, skipped and disabled tests.
+- Coverage: if the build has a JaCoCo report task (`jacocoTestReport` in the build or in `cb tasks`), run it
+  (`cb jacocoTestReport`) and read `build/reports/jacoco/`. Otherwise map each main class to its tests by name and
+  by what the tests call, and say that no coverage was measured.
+- If the build can't run, say so and continue with reading only.
+- Add a `tests:` part to the return format: the test result (passed, failed, skipped), coverage numbers if measured,
+  what is well covered, and the gaps ranked by risk, each with the test to add. Gaps go only there; findings are
+  real defects in the tests or the code, e.g. a failing test or one that calls a real external system.
 
 ## Severity
 
@@ -67,18 +166,33 @@ dimension — a password in a test fixture is no security finding unless it look
 - **medium** — a real problem in edge cases, or a missing safeguard where a default would usually save it.
 - **low** — hardening, or a deviation from the guideline skills with little impact.
 
+## Return format
+
+Subagents return only this, without introduction or closing text:
+
+- all critical, high and medium findings, ranked and kept short: `[severity] dimension — title`, `file:line` (all
+  locations of the same problem), evidence (a short quote or description), impact (what happens, when), suggested
+  fix; add `suspected` where it applies;
+- low findings, one line each: `[low] dimension — title — file:line`;
+- `not checked:` what was left out, and why.
+
 ## Report
 
-Reply with this report only (Markdown), in this order:
+The report file is Markdown and starts with `# Deep review <yyyy-mm-dd>, run <run number>`, followed by the repository
+name, the commit and whether there were uncommitted changes (both from step 1), the dimensions, and the models: yours,
+and that of the `reviewer` subagent if its definition sets another one. Then, in this order:
 
 1. **Summary** — three to five sentences: overall state, the most important risks, and what to do first.
-2. **Findings** — critical, high and medium, ranked by severity, at most 25 entries. One entry per finding:
-   `[severity] dimension — title`, then `file:line`, the evidence (a short quote or description of the code), the
-   impact (what happens, when), and the suggested fix. Group repeated instances of the same problem into one entry
-   with all locations. If there are more than 25, list the rest in one line each.
-3. **Low findings** — one line each: `dimension — title — file:line`.
+2. **Findings** — first the same table as in the chat, but with all findings. Then the critical, high and medium ones
+   in detail, sorted by severity. One entry per finding: `### <number>. [severity] dimension — title`, then
+   `file:line`, the status, the evidence (a short quote or description of the code), the impact (what happens, when),
+   and the suggested fix. Group repeated instances of the same problem into one entry with all locations.
+3. **Low findings** — one line each: `<number>. dimension — title — file:line`; not independently verified, except those
+   the verification lowered to low.
 4. **Test coverage** (if selected) — test result (passed, failed, skipped), coverage numbers if measured, what is
    well covered, and the gaps: untested critical code first (error paths, concurrency, resilience, security checks,
-   persistence), each with the test to add. Rank by risk, not by coverage percentage.
+   persistence), each with the test to add. Rank by risk, not by coverage percentage, and say that the gaps are not
+   independently verified.
 5. **Not checked** — dimensions, modules, tests or questions left out, and why (time, build failed, needs runtime
-   data, external systems); and that this review comes from a draft skill.
+   data, external systems, subagent failed); how many subagents ran and how many findings the verification refuted;
+   and that this review comes from a draft skill.

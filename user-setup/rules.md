@@ -33,10 +33,13 @@ Before you report a task as finished:
 
 ## Boundaries
 
-- Never commit or push; propose a commit message, the user commits. Also when the user asks for a commit message, or allows a commit as an exception, the user is the only author: no `Co-Authored-By` or other agent attribution in commits and pull requests.
+- Never commit, push or stash with git, also not through scripts, aliases, build tasks or other tools; propose a commit message, the user commits. Also when the user asks for a commit message, or allows a commit as an exception, the user is the only author: no `Co-Authored-By` or other agent attribution in commits and pull requests.
 - Never read or write credentials: SSH/GPG keys, cloud and CLI tokens, registry credentials, OS credential stores,
   `.env` files, private keys.
-- Ask before reading anything outside the current project.
+- Ask before reading anything outside the current project, except your own temp work folder (next rule).
+- Temporary files and scripts go only into `/tmp/toolarium-agentic-engineering/<project>/` (Windows file tools:
+  `%TEMP%\toolarium-agentic-engineering\<project>\`), never elsewhere in the temp folder. Run a script there with
+  `bash <script>` as a single command. Never use a script to do something that is denied or must be asked.
 - Never commit secrets: no passwords, API keys, tokens, certificates or private keys in any file — reference them
   through environment variables (e.g. `${DB_PASSWORD}`).
 - Never reveal credentials found inside project files: don't show, log or copy them into output or generated files.
@@ -46,6 +49,10 @@ Before you report a task as finished:
 ## toolarium conventions
 
 - Build with `cb` when it is available (`cb build`, `cb test -q`); use `./gradlew` only as fallback.
+- Call `cb <task>` directly; never `source` it (no `source cb --setenv`, no `. cb --setenv`): it causes a permission
+  prompt each time and the environment is lost after the command. If a command needs the cb environment and it is
+  missing, ask the user to run `source cb --setenv` (Windows command prompt: `cb --setenv`) and restart the agent
+  from that shell.
 - Compile check only: `cb -x test -x javadoc -x htmlDependencyReport -x checkstyleMain -x checkstyleTest`.
 - Scripts are Bash (`.sh`), no Python or Node, POSIX tools only; they must run in Git Bash on Windows.
 - Guidelines are available as skills (`toolarium-*` and the organization's); the project's relevant skills are

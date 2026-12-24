@@ -9,6 +9,7 @@ Starter files for a project's Claude Code setup. Copy what you need into your pr
 | [CLAUDE.md](CLAUDE.md) | `CLAUDE.md` | [Keep the instruction file lean](../../docs/practices/keep-instruction-file-lean.md) |
 | [settings.json](settings.json) | `.claude/settings.json` | [Enforce must-hold rules in the harness](../../docs/practices/enforce-rules-in-the-harness.md) |
 | [hooks/block-credential-access.sh](hooks/block-credential-access.sh) | `.claude/hooks/` | [Enforce must-hold rules in the harness](../../docs/practices/enforce-rules-in-the-harness.md) |
+| [hooks/block-git-write.sh](hooks/block-git-write.sh) | `.claude/hooks/` | [Enforce must-hold rules in the harness](../../docs/practices/enforce-rules-in-the-harness.md) |
 | [hooks/check-override-recorded.sh](hooks/check-override-recorded.sh) | `.claude/hooks/` | [Enforce must-hold rules in the harness](../../docs/practices/enforce-rules-in-the-harness.md) (record overrides) |
 | [hooks/lint-edited-file.sh](hooks/lint-edited-file.sh) | `.claude/hooks/` | [Give the agent fast, precise feedback](../../docs/practices/fast-precise-feedback.md) |
 | [hooks/stop-require-tests.sh](hooks/stop-require-tests.sh) | `.claude/hooks/` | [Plan → implement → verify](../../docs/practices/plan-implement-verify.md) |
@@ -19,10 +20,10 @@ Starter files for a project's Claude Code setup. Copy what you need into your pr
 
 - **env:** `LINT_COMMAND`, `LINT_EXTENSIONS` configure the lint hook. Add `TEST_COMMAND` only to override the
   default test command (`cb test -q` when the toolarium common-build wrapper `cb` is installed, else `./gradlew test -q`).
-- **allow:** read-only git and the project's build/test/lint commands — adapt to your toolchain.
-- **ask:** `git stash` (Bash and PowerShell) — it changes the working tree, so the user confirms each time.
+- **allow:** read-only git, `mkdir` (no `sed` or `awk`: both can run other programs) and the project's build/test/lint commands — adapt to your toolchain.
+- **ask:** git with `--output` or `--no-index` — these options write to or read from any path.
 - **attribution:** `commit` and `pr` empty — no `Co-Authored-By` or other Claude attribution; the user is the only author.
-- **deny:** `git commit` and `git push` (Bash and PowerShell) — Claude never commits or pushes, the human does;
+- **deny:** `git commit`, `git push` and `git stash` (Bash and PowerShell) — only the human does that;
   and **reading and editing credentials** on Linux, macOS and Windows: SSH and GPG keys,
   cloud CLIs (AWS, Azure, gcloud), `gh`, Kubernetes, Docker, git/npm/pypi/Gradle/Maven credentials, password store,
   macOS Keychain, Windows Credential Manager/DPAPI, `.env` files, `secrets/` and private key files anywhere.
@@ -43,6 +44,13 @@ Bash scripts (`.sh`), no `jq`; they run in Git Bash on Windows and on Linux/macO
 - **block-credential-access.sh** (`PreToolUse`, `Bash|PowerShell|Monitor`): denies shell commands that reference
   credential or key files — reading and writing. Closes the gap where Read/Edit rules only cover recognized shell
   commands and native Windows has no sandbox. Text matching: a safety net, not a security boundary.
+- **block-git-write.sh** (`PreToolUse`, `Bash|PowerShell|Monitor`): denies shell commands that commit, push or stash
+  with git in spellings the deny rules don't match (global options, path or `.exe`, inside `bash -c`, `awk` or `xargs`,
+  alias definitions). Also denies commands that only mention one. No project opt-out. Text matching: a script or build
+  task that runs git is not recognized; to rule out pushing, run Claude without push credentials.
+- **check-temp-script.sh** (`PreToolUse`, `Bash`; registered by the user setup): checks shell scripts in
+  `<temp>/toolarium-agentic-engineering/` before they run and denies those with forbidden actions. It never approves a
+  script: without an objection, the normal permission prompt decides. Needs the two `block-*` hooks in the same folder.
 - **check-override-recorded.sh** (`PostToolUse`, `Edit|Write`): when `.claude/settings.json` relaxes a rule
   compared to the last commit (deny/ask removed, allow or additional directory added, auto/bypass re-enabled,
   sandbox off), requires a new dated row in the *Overrides* table of `AGENTS.md` or `CLAUDE.md`. Tightening needs no entry.

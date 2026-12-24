@@ -49,7 +49,7 @@ override hook accepts Overrides entries in either file.
 - Build: `cb build` · Test: `cb test -q`
 
 ## Boundaries
-- Never commit or push; propose a commit message, a human commits.
+- Never commit, push or stash; propose a commit message, a human commits.
 ```
 
 `CLAUDE.md` — thin adapter for Claude Code:

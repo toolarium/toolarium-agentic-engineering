@@ -2,7 +2,8 @@
 #
 # Managed Claude Code permission rules for ~/.claude/settings.json
 #
-# One rule per line: <list> <rule>, where <list> is deny or ask.
+# One rule per line: <list> <rule>, where <list> is allow, deny or ask.
+# Organization configs can only add deny and ask rules.
 # The setup adds these rules and removes rules it added before that are
 # no longer listed; rules the user added themselves are never touched.
 #
@@ -14,13 +15,58 @@ deny AskUserQuestion
 # project opt-out file: only a human may change it
 deny Edit(//**/.toolarium-agentic-engineering)
 
-# version control stays with the human
+# version control stays with the human (also enforced by the hook block-git-write)
 deny Bash(git commit *)
 deny Bash(git push *)
 deny PowerShell(git commit *)
 deny PowerShell(git push *)
-ask Bash(git stash *)
-ask PowerShell(git stash *)
+deny Bash(git stash *)
+deny PowerShell(git stash *)
+
+# routine local actions without a prompt; no sed or awk: both can run other programs
+allow Bash(git status *)
+allow Bash(git diff *)
+allow Bash(git log *)
+allow Bash(git show *)
+allow Bash(git ls-files *)
+allow PowerShell(git status *)
+allow PowerShell(git diff *)
+allow PowerShell(git log *)
+allow PowerShell(git show *)
+allow PowerShell(git ls-files *)
+allow Bash(mkdir *)
+allow Bash(cd *)
+allow PowerShell(cd *)
+allow PowerShell(Set-Location *)
+# these options write to or read from any path
+ask Bash(git * --output*)
+ask Bash(git * --no-index*)
+ask PowerShell(git * --output*)
+ask PowerShell(git * --no-index*)
+# git diff also compares files outside the repository without --no-index
+ask Bash(git diff /*)
+ask Bash(git diff * /*)
+ask Bash(git diff ~*)
+ask Bash(git diff * ~*)
+ask Bash(git diff ../*)
+ask Bash(git diff * ../*)
+ask Bash(git diff *:/*)
+ask PowerShell(git diff /*)
+ask PowerShell(git diff * /*)
+ask PowerShell(git diff ~*)
+ask PowerShell(git diff * ~*)
+ask PowerShell(git diff ../*)
+ask PowerShell(git diff * ../*)
+ask PowerShell(git diff *:/*)
+
+# temp work folder <temp>/toolarium-agentic-engineering (Linux, macOS, Windows);
+# scripts there are still asked, or denied by the hook check-temp-script
+allow Read(//tmp/toolarium-agentic-engineering/**)
+allow Edit(//tmp/toolarium-agentic-engineering/**)
+allow Read(//private/tmp/toolarium-agentic-engineering/**)
+allow Edit(//private/tmp/toolarium-agentic-engineering/**)
+allow Read(~/AppData/Local/Temp/toolarium-agentic-engineering/**)
+allow Edit(~/AppData/Local/Temp/toolarium-agentic-engineering/**)
 
 # credentials: never read
 deny Read(~/.ssh/**)

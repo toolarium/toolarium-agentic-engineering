@@ -15,6 +15,8 @@
       "Bash(git diff *)",
       "Bash(git log *)",
       "Bash(git show *)",
+      "Bash(git ls-files *)",
+      "Bash(mkdir *)",
       "Bash(cb -x test -x javadoc -x htmlDependencyReport -x checkstyleMain -x checkstyleTest)",
       "Bash(cb test -q)",
       "Bash(cb test -q --tests *)",
@@ -25,8 +27,15 @@
       "Bash(npx eslint *)"
     ],
     "ask": [
-      "Bash(git stash *)",
-      "PowerShell(git stash *)"
+      "Bash(git * --output*)",
+      "Bash(git * --no-index*)",
+      "Bash(git diff /*)",
+      "Bash(git diff * /*)",
+      "Bash(git diff ~*)",
+      "Bash(git diff * ~*)",
+      "Bash(git diff ../*)",
+      "Bash(git diff * ../*)",
+      "Bash(git diff *:/*)"
     ],
     "deny": [
       "Edit(//**/.toolarium-agentic-engineering)",
@@ -34,6 +43,8 @@
       "Bash(git push *)",
       "PowerShell(git commit *)",
       "PowerShell(git push *)",
+      "Bash(git stash *)",
+      "PowerShell(git stash *)",
       "Read(~/.ssh/**)",
       "Read(~/.gnupg/**)",
       "Read(~/.aws/**)",
@@ -140,6 +151,11 @@
             "type": "command",
             "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/block-credential-access.sh\"",
             "statusMessage": "Checking for credential access"
+          },
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/block-git-write.sh\"",
+            "statusMessage": "Checking for git commit, push and stash"
           }
         ]
       }

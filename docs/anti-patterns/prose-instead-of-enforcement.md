@@ -44,8 +44,8 @@ Asked what would happen if the agent changed `settings.json` without recording i
 It was then enforced by the `check-override-recorded.sh` hook, which blocks a relaxed `settings.json` until a dated
 Overrides entry exists.
 
-Other rules here are enforced from the start: "never commit or push" and "never read or write credentials" by deny
-rules (plus a shell-command hook for credentials), "no question dialogs" by denying the dialog tool — each stated in
+Other rules here are enforced from the start: "never commit, push or stash" and "never read or write credentials" by
+deny rules (plus a shell-command hook for each), "no question dialogs" by denying the dialog tool — each stated in
 one line of text, enforced by the harness.
 
 ## Related

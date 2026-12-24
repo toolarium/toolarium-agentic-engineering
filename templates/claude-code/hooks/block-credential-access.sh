@@ -32,14 +32,15 @@ credentialPattern="$credentialPattern"'|\.docker[/\\]+config\.json|\.gradle[/\\]
 credentialPattern="$credentialPattern"'|\.claude[/\\]+\.credentials\.json|Library[/\\]+Keychains|Microsoft[/\\]+(Credentials|Protect)'
 credentialPattern="$credentialPattern"'|id_(rsa|dsa|ecdsa|ed25519)|\.(pem|p12|pfx|jks|keystore)([^A-Za-z0-9]|$)'
 credentialPattern="$credentialPattern"'|custom-data-protection-(words|key)\.txt|toolarium-data-privacy\.key|claude-privacy-'
-envPattern='(^|[^A-Za-z0-9_.-])\.env(\.[A-Za-z0-9_-]+)?([^A-Za-z0-9_.-]|$)'
 
 
 #########################################################################
-# extractCommand: reads tool_input.command from the hook input
+# extractCommand: reads tool_input.command from the hook input; a backslash
+# becomes /, line breaks and tabs become spaces
 #########################################################################
 extractCommand() {
-	printf '%s' "$1" | grep -o '"command"[[:space:]]*:[[:space:]]*"\([^"\\]\|\\.\)*"' | head -n 1
+	printf '%s' "$1" | grep -o '"command"[[:space:]]*:[[:space:]]*"\([^"\\]\|\\.\)*"' | head -n 1 \
+		| sed 's/\\\\/\//g; s/\\[nrt]/ /g'
 }
 
 
@@ -60,7 +61,7 @@ optedOut() {
 # referencesEnvFile: true if a .env file other than .env.example is named
 #########################################################################
 referencesEnvFile() {
-	printf '%s' "$1" | grep -Eo "$envPattern" | grep -Evq '\.env\.(example|sample|template)'
+	printf '%s\n' "$1" | tr -c 'A-Za-z0-9_.-' '\n' | grep -Ei '^\.env(\.[A-Za-z0-9_-]+)*$' | grep -Eivq '^\.env\.(example|sample|template)'
 }
 
 
@@ -76,7 +77,7 @@ if printf '%s' "$shellCommand" | grep -q '\.toolarium-agentic-engineering'; then
 	exit 0
 fi
 
-matchedPath=$(printf '%s' "$shellCommand" | grep -Eo "$credentialPattern" | head -n 1)
+matchedPath=$(printf '%s' "$shellCommand" | grep -Eio "$credentialPattern" | head -n 1)
 [ -z "$matchedPath" ] && referencesEnvFile "$shellCommand" && matchedPath=".env"
 [ -z "$matchedPath" ] && exit 0
 

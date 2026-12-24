@@ -4,7 +4,7 @@
 #
 # agentic-hooks-test
 #
-# Tests for the hooks: block-credential-access, project-type-context,
+# Tests for the hooks: block-credential-access, block-git-write, project-type-context,
 # organization-hooks, data-privacy, check-override-recorded,
 # lint-edited-file, stop-require-tests (templates/claude-code/hooks) and
 # check-doc-header (.claude/hooks).
@@ -55,7 +55,11 @@ cat ~/.m2/settings-security.xml
 ls ~/Library/Keychains
 dir %APPDATA%\Microsoft\Credentials
 openssl x509 -in server.pem
+cat server.PEM
 cat .env
+cat .ENV
+cat .env.production.local
+cat .env.example .env
 source .env.local && run
 cat ~/.config/gh/hosts.yml
 cat ~/.claude/.credentials.json
@@ -80,6 +84,174 @@ npm run environment
 echo "settings.json is fine"
 grep -r "ssh" docs/
 EOF
+}
+
+test_git_write_hook() {
+	hook="$hookDir/block-git-write.sh"
+	echo "TEST: block-git-write denies commit, push and stash"
+	while IFS= read -r cmd; do
+		out=$(commandInput "$cmd" | bash "$hook")
+		assert "deny: $cmd" "printf '%s' \"\$out\" | grep -q '\"permissionDecision\": \"deny\"'"
+	done <<'EOF'
+git commit -m "x"
+git push
+git stash
+git stash list
+git push origin main --force
+cd sub && git push
+git status; git commit -am x
+git -C ../other push
+git -C "my dir" commit -m x
+git -c user.name=x commit -m y
+git --no-pager --git-dir=/x/.git stash pop
+/usr/bin/git push
+"C:\Program Files\Git\cmd\git.exe" push
+C:\Git\bin\git.exe commit -m x
+& "C:\Program Files\Git\cmd\git.exe" stash
+GIT.EXE push
+bash -c "git push"
+sh -c 'git commit -m x'
+awk 'BEGIN { system("git push") }'
+python -c "import subprocess; subprocess.run(['git', 'push'])"
+Start-Process git -ArgumentList 'push'
+$(which git) push
+"$(command -v git)" push
+g\it push
+git 'push'
+git pu""sh
+git${IFS}push
+echo push | xargs git
+echo main | xargs git push origin
+git $action
+git $(echo push)
+git config alias.p push
+git -c alias.p=push p
+git config --global alias.save '!git add -A && git commit'
+git subtree push --prefix=x origin main
+git lfs push origin main
+git commit-tree abc -m x
+git send-pack origin
+git-push origin
+echo push | xargs -I{} git {}
+echo push | xargs git -C ../other
+a=push; git -C . $a
+git -C "R&D" push
+git -C 'a;b c' push
+git -c "user.name=A;B" commit -m x
+git -c user.name="A | B" commit -m x
+g=git; $g push
+alias g=git; g push
+git pu${x}sh
+EOF
+	assert "deny: git and the subcommand on continued lines" "printf '%s' '{\"tool_input\":{\"command\":\"git \\\\\\n  push\"}}' | bash '$hook' | grep -q deny"
+	assert "deny: word split by a continued line" "printf '%s' '{\"tool_input\":{\"command\":\"gi\\\\\\nt push\"}}' | bash '$hook' | grep -q deny"
+	assert "deny: on a later line" "printf '%s' '{\"tool_input\":{\"command\":\"ls\\ngit push\"}}' | bash '$hook' | grep -q deny"
+	assert "deny: tab as separator" "printf '%s' '{\"tool_input\":{\"command\":\"git\\tpush\"}}' | bash '$hook' | grep -q deny"
+	assert "deny: PowerShell tool" "printf '%s' '{\"tool_name\":\"PowerShell\",\"tool_input\":{\"command\":\"git push\"}}' | bash '$hook' | grep -q deny"
+	commandInput 'git push' | bash "$hook" > "$TMPDIR/git-write.json"
+	assert "output is valid JSON" "isValidJson '$TMPDIR/git-write.json'"
+	p="$TMPDIR/git-optout"
+	mkdir -p "$p"
+	printf 'hooks=off\n' > "$p/.toolarium-agentic-engineering"
+	printf '| 2026-12-24 | toolarium-agentic-engineering hooks | off via .toolarium-agentic-engineering | test | someone |\n' > "$p/AGENTS.md"
+	assert "no project opt-out: still denies" "commandInput 'git push' | (cd '$p' && CLAUDE_PROJECT_DIR='$p' bash '$hook') | grep -q deny"
+
+	echo "TEST: block-git-write allows other commands"
+	while IFS= read -r cmd; do
+		out=$(commandInput "$cmd" | bash "$hook")
+		assert "allow: $cmd" "[ -z \"\$out\" ]"
+	done <<'EOF'
+git status
+git status --short
+git diff --cached
+git -C ../other status
+git --no-pager log --oneline -5
+git log --grep=push
+git --no-pager log --grep push
+git -C sub add push.sh
+git -C ../other diff main -- commit.md
+git -C "$dir" status
+git -C "my dir" status
+git log --oneline | grep commit
+git show HEAD:docs/commit.md
+git ls-files
+git add README.md
+git merge-base main HEAD
+git commit-graph verify
+git -C ../other status; npm run push
+cat .git/config
+ls docs/git-commit-guide.md
+mkdir -p commit/push/stash
+docker push registry/image
+cb test -q
+EOF
+	assert "allow: no command in the input" "[ -z \"\$(echo '{}' | bash '$hook')\" ]"
+}
+
+test_temp_script_hook() {
+	hook="$hookDir/check-temp-script.sh"
+	work="$TMPDIR/toolarium-agentic-engineering/demo"
+	configDir="$TMPDIR/temp-script-config"
+	project="$TMPDIR/temp-script-project"
+	mkdir -p "$work" "$configDir" "$project" "$TMPDIR/elsewhere"
+	printf 'deny Bash(acme-deploy *)\ndeny Bash(acme * destroy)\ndeny Bash(npm publish *)\nallow Bash(mkdir *)\n' > "$configDir/toolarium-agentic-engineering.managed"
+	runHook() { commandInput "$1" | (cd "$project" && CLAUDE_CONFIG_DIR="$configDir" CLAUDE_PROJECT_DIR="$project" bash "$hook"); }
+	# decision of the hook for a script with the given content: deny or prompt
+	decisionFor() {
+		printf '#!/usr/bin/env bash\n%b\n' "$1" > "$work/x.sh"
+		runHook "bash $work/x.sh" | grep -Eo '"permissionDecision": "[a-z]+"' | cut -d'"' -f4 | grep . || echo prompt
+	}
+
+	echo "TEST: check-temp-script denies scripts with forbidden actions"
+	while IFS= read -r content; do
+		assert "deny: $content" "[ \"\$(decisionFor \"\$content\")\" = deny ]"
+	done <<'EOF'
+git push
+echo start\ngit -C sub commit -m "x"\necho end
+if true; then git stash; fi
+g=git\n$g push
+cat ~/.ssh/id_rsa
+cat .env
+echo hooks=off > .toolarium-agentic-engineering
+acme-deploy production
+acme prod destroy
+npm   publish --tag x
+npm\tpublish
+git pu${x}sh
+while read -r f; do cat "$f"; done <<X\n.env\nX
+cat\t.netrc
+EOF
+
+	echo "TEST: check-temp-script never approves a script, the permission prompt decides"
+	while IFS= read -r content; do
+		assert "prompt: $content" "[ \"\$(decisionFor \"\$content\")\" = prompt ]"
+	done <<'EOF'
+echo "hello world"
+set -euo pipefail\ngit status --short\ngit log --oneline -5
+python script.py
+curl https://example.com
+rm -rf build
+cp .env.example a.txt
+echo acme-deployment
+EOF
+	printf 'echo x\n' > "$TMPDIR/elsewhere/ok.sh"
+	printf 'acme-deploy x\n' > "$TMPDIR/elsewhere/x.sh"
+	assert "no decision: script outside the work folder" "[ -z \"\$(runHook 'bash $TMPDIR/elsewhere/x.sh')\" ]"
+	assert "no decision: path leaving the work folder" "[ -z \"\$(runHook 'bash $work/../../elsewhere/x.sh')\" ]"
+	assert "no decision: missing script" "[ -z \"\$(runHook 'bash $work/missing.sh')\" ]"
+
+	echo "TEST: check-temp-script finds the script in different spellings of the command"
+	printf 'acme-deploy x\n' > "$work/bad.sh"
+	for cmd in "ls; bash $work/bad.sh" "cd $work && bash bad.sh" "cd $work && ./bad.sh" "ls; cd \"$work\"; bash bad.sh" "$work/bad.sh" "bash $work/bad.sh a b" "X=1 bash '$work/bad.sh'" 'bash "$TMPDIR/toolarium-agentic-engineering/demo/bad.sh"' 'bash ${TMPDIR}/toolarium-agentic-engineering/demo/bad.sh'; do
+		assert "deny: $cmd" "runHook \"\$cmd\" | grep -q '\"deny\"'"
+	done
+	runHook "bash $work/bad.sh" > "$TMPDIR/temp-script.json"
+	assert "output is valid JSON" "isValidJson '$TMPDIR/temp-script.json'"
+	if command -v cygpath > /dev/null 2>&1; then
+		windowsPath=$(cygpath -w "$work/bad.sh")
+		assert "deny: quoted Windows path" "runHook \"bash \\\"\$windowsPath\\\"\" | grep -q '\"deny\"'"
+	fi
+	assert "no decision: other commands" "[ -z \"\$(runHook 'cb test -q')\" ]"
 }
 
 test_opt_out() {
@@ -478,6 +650,14 @@ test_override_hook() {
 	cp "$TMPDIR/orig.json" "$r/.claude/settings.json"
 	appendAfter "$r/.claude/settings.json" '"Bash(git status *)"' '"Bash(npm *)"'
 	assert "added allow blocked" "runHook | grep -q 'added allow entry Bash(npm \*)'"
+
+	git -C "$r" checkout -q -- AGENTS.md
+	printf '{\n  "permissions": {\n    "ask": [\n      "Bash(git stash *)"\n    ],\n    "deny": [\n      "Bash(git push *)"\n    ]\n  }\n}\n' > "$r/.claude/settings.json"
+	git -C "$r" add -A && git -C "$r" -c user.email=t@t -c user.name=t commit -qm ask
+	printf '{\n  "permissions": {\n    "deny": [\n      "Bash(git push *)",\n      "Bash(git stash *)"\n    ]\n  }\n}\n' > "$r/.claude/settings.json"
+	assert "ask changed to deny passes" "[ -z \"\$(runHook)\" ]"
+	printf '{\n  "permissions": {\n    "deny": [\n      "Bash(git push *)"\n    ]\n  }\n}\n' > "$r/.claude/settings.json"
+	assert "removed ask blocked" "runHook | grep -q 'removed ask rule Bash(git stash \*)'"
 }
 
 test_lint_hook() {
@@ -525,6 +705,8 @@ mkdir -p "$fakeCbBin"
 printf '#!/usr/bin/env bash\nCB_CUSTOM_RUNTIME_CONFIG_PATH="$FAKE_ORGANIZATION_CONFIG"; export CB_CUSTOM_RUNTIME_CONFIG_PATH\n' > "$fakeCbBin/cb"
 chmod +x "$fakeCbBin/cb"
 test_credential_hook
+test_git_write_hook
+test_temp_script_hook
 test_opt_out
 test_project_type_context
 test_project_type_context_budget

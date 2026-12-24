@@ -28,7 +28,7 @@ $ErrorActionPreference = 'Stop'
 $lineHeader = if ($env:CB_LINEHEADER) { $env:CB_LINEHEADER } else { '.: ' }
 $blockBegin = '<!-- toolarium-agentic-engineering:begin (managed by agentic-setup.sh, do not edit) -->'
 $blockEnd = '<!-- toolarium-agentic-engineering:end -->'
-$hookMarkers = @('hooks/block-credential-access.sh', 'hooks/check-override-recorded.sh', 'hooks/project-type-context.sh', 'hooks/data-privacy-pre-tool-use.sh', 'hooks/data-privacy-post-tool-use.sh', 'hooks/organization-hooks.sh')
+$hookMarkers = @('hooks/block-credential-access.sh', 'hooks/block-git-write.sh', 'hooks/check-temp-script.sh', 'hooks/check-override-recorded.sh', 'hooks/project-type-context.sh', 'hooks/data-privacy-pre-tool-use.sh', 'hooks/data-privacy-post-tool-use.sh', 'hooks/organization-hooks.sh')
 $timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 
@@ -239,7 +239,7 @@ function Update-Settings {
 		$permissionsProperty = $root.PSObject.Properties['permissions']
 		if ($permissionsProperty) {
 			if (-not (Test-IsObject $permissionsProperty.Value)) { throw '"permissions" has an unexpected type' }
-			foreach ($list in @('ask', 'deny')) {
+			foreach ($list in @('allow', 'ask', 'deny')) {
 				$listProperty = $permissionsProperty.Value.PSObject.Properties[$list]
 				if ($listProperty -and -not ($listProperty.Value -is [System.Collections.IList])) { throw "`"$list`" has an unexpected type" }
 			}
@@ -267,7 +267,7 @@ function Update-Settings {
 	$attribution = Get-Child $root 'attribution' (New-Object PSObject)
 	Set-Child $attribution 'commit' ''
 	Set-Child $attribution 'pr' ''
-	foreach ($list in @('ask', 'deny')) {
+	foreach ($list in @('allow', 'ask', 'deny')) {
 		$newForList = @($newRules | Where-Object { $_[0] -ceq $list } | ForEach-Object { $_[1] })
 		$oldForList = @($oldRules | Where-Object { $_[0] -ceq $list } | ForEach-Object { $_[1] })
 		$property = $permissions.PSObject.Properties[$list]

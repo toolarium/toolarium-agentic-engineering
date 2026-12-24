@@ -209,7 +209,7 @@ jobs:
           echo "Verifying installation files are INCLUDED in .tgz:"
           for pattern in 'bin/agentic-setup.sh' 'bin/agentic-setup.bat' 'bin/agentic-setup.ps1' 'bin/include/settings-merge.awk' 'bin/include/json.awk' \
                          'bin/agentic-parent-update.sh' 'bin/agentic-parent-update.bat' \
-                         'user-setup/rules.md' 'user-setup/permissions.txt' 'user-setup/agents/reviewer.md' 'templates/claude-code/hooks/project-type-context.sh' \
+                         'user-setup/rules.md' 'user-setup/permissions.txt' 'user-setup/agents/reviewer.md' 'templates/claude-code/hooks/project-type-context.sh' 'templates/claude-code/hooks/block-git-write.sh' 'templates/claude-code/hooks/check-temp-script.sh' \
                          'templates/claude-code/hooks/organization-hooks.sh' 'templates/claude-code/hooks/include/organization-common.sh' \
                          'templates/claude-code/hooks/include/organization-hooks.awk' \
                          'skills/toolarium-common-build/SKILL.md' 'project-types/quarkus.txt'; do
