@@ -184,7 +184,10 @@ organizationContext() {
 #########################################################################
 # skillsContext: prints the skills of the general and the organization
 # layer within the budget left ($1 = characters already used): full
-# descriptions if they fit, else shortened ones, else names only
+# descriptions if they fit, else shortened ones, else names only.
+# LC_ALL=C: awk on macOS cuts by bytes, but its regular expressions stop with
+# an error on a character cut in half; in C all awks work on bytes. A cut
+# text is shortened to its last space, so no partial character remains
 #########################################################################
 skillsContext() {
 	[ -z "$parentDir" ] && [ -z "$orgDir" ] && return
@@ -197,7 +200,7 @@ skillsContext() {
 	{
 		layerSkills "$parentDir" "$orgSkillNames" "Skills of the general config"
 		layerSkills "$orgDir" "" "Skills of the organization"
-	} | awk -F '\t' -v budget=$((contextBudget - $1)) -v minLength=$minDescriptionLength '
+	} | LC_ALL=C awk -F '\t' -v budget=$((contextBudget - $1)) -v minLength=$minDescriptionLength '
 		$1 == "L" { kind[++n] = "L"; text[n] = $2; next }
 		$1 == "S" { kind[++n] = "S"; text[n] = $2; desc[n] = $3; skills++ }
 		function entry(i, maxLength,   d) {

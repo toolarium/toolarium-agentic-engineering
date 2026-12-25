@@ -107,10 +107,11 @@ shellCommand=$(extractCommand "$hookInput")
 [ -z "$shellCommand" ] && exit 0
 
 # backslash read as path separator (C:\Git\git.exe) and as escape (g\it), and with quoted option values shortened
-if { printf '%s\n' "$shellCommand" | normalizeCommand '/'
-		printf '%s\n' "$shellCommand" | normalizeCommand ''
-		printf '%s\n' "$shellCommand" | shortenOptionValues | normalizeCommand '/'; } \
-		| grep -Eiq "$gitWritePattern"; then
+# (no pipe into grep -q: it stops at the first match, and sed then reports a broken pipe where SIGPIPE is ignored)
+normalizedCommands=$(printf '%s\n' "$shellCommand" | normalizeCommand '/'
+	printf '%s\n' "$shellCommand" | normalizeCommand ''
+	printf '%s\n' "$shellCommand" | shortenOptionValues | normalizeCommand '/')
+if grep -Eiq "$gitWritePattern" <<< "$normalizedCommands"; then
 	printf '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "Command commits, pushes or stashes with git, mentions such a command, or hides the git subcommand. Only the user does that: propose a commit message instead, and never work around this with scripts, aliases or other tools. To search for such text, use the Grep tool."}}\n'
 fi
 exit 0

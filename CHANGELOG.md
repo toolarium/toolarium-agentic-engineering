@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ### Fixed
 - `/toolarium-deep-review` no longer asks for permission to read `~/.claude/agents`.
+- On macOS, the organization's skills could be missing at session start when long descriptions contained umlauts or other
+  special characters.
 
 ## [0.6.5] - 2026-12-25
 ### Added
