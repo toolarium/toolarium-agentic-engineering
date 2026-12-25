@@ -85,6 +85,8 @@ test_fresh_install() {
 	assert "git stash denied, not asked" "awk '/\"deny\": \\[/ { d = 1 } d && /Bash\\(git stash/ { f = 1 } END { exit !f }' '$c/settings.json' && [ \$(count '$c/settings.json' '\"Bash(git stash *)\"') -eq 1 ]"
 	assert "allow rules installed, without sed and awk" "awk '/\"allow\": \\[/ { a = 1 } a && /\\]/ { a = 0 } a && /Bash\\((mkdir|git ls-files) \\*\\)/ { n++ } END { exit n != 2 }' '$c/settings.json' && ! grep -q 'Bash(sed\|Bash(awk' '$c/settings.json'"
 	assert "cd and temp work folder allowed" "awk '/\"allow\": \\[/ { a = 1 } a && /\\]/ { a = 0 } a && /Bash\\(cd \\*\\)|(Read|Edit)\\(.*\\/toolarium-agentic-engineering\\/\\*\\*\\)/ { n++ } END { exit n != 7 }' '$c/settings.json'"
+	assert "build, tests and installed skills allowed" "awk '/\"allow\": \\[/ { a = 1 } a && /\\]/ { a = 0 } a && /\"(Bash\\(cb (build|test|test -q|jacocoTestReport)\\)|Read\\(~\\/\\.claude\\/skills\\/\\*\\*\\))\"/ { n++ } END { exit n != 5 }' '$c/settings.json'"
+	assert "no build rule with a wildcard" "! grep -Eq '\"(Bash|PowerShell)\\((cb|\\./gradlew)[^\"]*\\*' '$c/settings.json'"
 	assert "git options for any path asked" "awk '/\"ask\": \\[/ { a = 1 } a && /\\]/ { a = 0 } a && /Bash\\(git \\* --(output|no-index)\\*\\)/ { n++ } END { exit n != 2 }' '$c/settings.json'"
 	assert "auto mode disabled" "grep -q '\"disableAutoMode\": \"disable\"' '$c/settings.json'"
 	assert "no agent attribution in commits and pull requests" "grep -q '\"commit\": \"\"' '$c/settings.json' && grep -q '\"pr\": \"\"' '$c/settings.json'"

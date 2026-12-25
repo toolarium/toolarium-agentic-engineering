@@ -18,6 +18,10 @@ Generic rules for every project, installed by `cb --install agentic-engineering`
 - Work in small steps; each step builds and passes its checks.
 - Verify by running the checks; report what was verified and what was not.
 - Verify tool-specific statements against the official documentation; mark what you could not verify.
+- Avoid needless permission prompts:
+  - You start in the project folder: don't put `cd <project> &&` in front of commands; use relative paths.
+  - Read, search and list files with the Read, Grep and Glob tools, not with `cat`, `grep`, `find` or `ls`.
+  - Run each shell command on its own: no chaining, and no redirects to files.
 
 ## Definition of Done (agent part)
 
@@ -36,7 +40,8 @@ Before you report a task as finished:
 - Never commit, push or stash with git, also not through scripts, aliases, build tasks or other tools; propose a commit message, the user commits. Also when the user asks for a commit message, or allows a commit as an exception, the user is the only author: no `Co-Authored-By` or other agent attribution in commits and pull requests.
 - Never read or write credentials: SSH/GPG keys, cloud and CLI tokens, registry credentials, OS credential stores,
   `.env` files, private keys.
-- Ask before reading anything outside the current project, except your own temp work folder (next rule).
+- Ask before reading anything outside the current project, except the installed skills in `~/.claude/skills`
+  and your own temp work folder (next rule).
 - Temporary files and scripts go only into `/tmp/toolarium-agentic-engineering/<project>/` (Windows file tools:
   `%TEMP%\toolarium-agentic-engineering\<project>\`), never elsewhere in the temp folder. Run a script there with
   `bash <script>` as a single command. Never use a script to do something that is denied or must be asked.

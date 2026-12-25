@@ -4,7 +4,29 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [0.6.4]
+## [0.6.5] - 2026-12-25
+### Added
+- The compile check, tests and build run without a permission prompt in exactly the forms the user rules name (e.g.
+  `cb test -q`, `cb build`, `./gradlew build`), also `cb jacocoTestReport` and `git rev-parse`. Other tasks are still
+  asked.
+- Claude and its subagents read the installed skills in `~/.claude/skills` without a permission prompt.
+- `/toolarium-deep-review` also checks correctness, e.g. wrong results for edge input or behaviour that differs from the
+  documentation.
+
+### Changed
+- `/toolarium-deep-review` splits the work by package instead of by dimension, so the classes are read completely,
+  and reports fewer low findings (at most 10 for each subagent). Packages left out in large repositories are listed in
+  the report.
+- `/toolarium-deep-review` runs the tests in the repository instead of a temporary copy. For Quarkus services it runs no
+  build, because the build can migrate the service, and uses existing test results instead.
+- User rules: Claude reads and searches files with its own tools, runs shell commands one at a time and no longer puts a
+  `cd` to the project in front of them. Claude Code asks for some of these combinations even when `cd` is allowed.
+
+### Fixed
+- `/toolarium-deep-review` asked for permission for many small steps: it now searches and reads with Claude's own tools
+  instead of shell commands.
+
+## [0.6.4] - 2026-12-24
 ### Added
 - New hook `block-git-write`: Claude is denied `git commit`, `git push` and `git stash` also in forms the deny rules
   don't match, e.g. `git -C <dir> push` or `bash -c "git push"`. Commands that only mention such a git command are denied
@@ -33,7 +55,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 - The credential check also recognizes names in upper case, `.env` files with several suffixes, and a `.env` file named
   after `.env.example` or at the start of a line.
 
-## [0.6.3]
+## [0.6.3] - 2026-12-22
 ### Added
 - New skill `toolarium-deep-review` (draft): a read-only deep analysis of a whole repository — performance,
   security, resilience, thread safety, memory, and what the unit tests cover and where the gaps are — with a
@@ -43,7 +65,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 - New eval `organization-skill-recall`: measures how reliably Claude reads and follows organization skills listed
   at session start, compared with skills installed the normal way.
 
-## [0.6.2]
+## [0.6.2] - 2026-12-21
 ### Fixed
 - Organization skills are no longer lost at session start when an organization or its general config has many
   skills: the session-start context is kept within Claude Code's limit for hook output (10,000 characters) by
@@ -53,12 +75,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 - Descriptions of organization skills are read in full: also when written over several lines without `>` or `|`,
   when they contain blank lines, and when the `SKILL.md` starts with a UTF-8 byte order mark.
 
-## [0.6.1]
+## [0.6.1] - 2026-12-20
 ### Fixed
 - The setup no longer prints `No such file or directory` errors for common-build config folders in
   `~/.common-build/conf` that have no `lastCheck.properties`; such folders are skipped.
 
-## [0.6.0]
+## [0.6.0] - 2026-12-19
 ### Added
 - Quarkus skills: `%test.quarkus.log.file.rotation.rotate-on-boot = false` for services with a log file in their tests
   (`toolarium-quarkus-application-properties`, `toolarium-quarkus-migration`).
@@ -75,7 +97,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 - Open decisions are asked one by one: the agent asks the first, waits for the answer, then asks the next (user rules
   and the vendor-neutral `AGENTS.md` template).
 
-## [0.5.0]
+## [0.5.0] - 2026-12-18
 ### Added
 - Principles (ADR 0001 and nine principle documents), harness definitions and first practices.
 - Claude Code and vendor-neutral (`AGENTS.md`) templates, including hooks for credential protection, override

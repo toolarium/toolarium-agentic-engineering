@@ -43,7 +43,7 @@
 The first credential protection here denied *reading* credential files only. The maintainer pointed out that
 nothing stopped the agent from *overwriting* them; the deny list was extended to `Edit` for every credential path,
 on Linux, macOS and Windows. In addition, `auto` and `bypassPermissions` are disabled so every read outside the
-project is asked (except the agent's temp work folder), `git commit`, `git push` and `git stash` are denied, and
+project is asked (except the installed skills and the agent's temp work folder), `git commit`, `git push` and `git stash` are denied, and
 `PreToolUse` hooks block shell commands that name credential paths or these git commands — needed because native
 Windows has no sandbox. The same rules ship in the user setup
 ([user-setup/permissions.txt](../../user-setup/permissions.txt)) for every project.

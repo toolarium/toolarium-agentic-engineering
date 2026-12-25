@@ -141,10 +141,11 @@ task needs it. At the start of each session, the `project-type-context` hook rea
 `gradle.properties` (the common-gradle-build project types) and adds the names of the relevant skills, listed in
 [project-types/](project-types/). No project file is changed.
 
-`/toolarium-deep-review [dimensions]` runs a deep analysis of the whole repository (performance, security,
-resilience, thread safety, memory, test coverage and gaps). It changes nothing except its report file, and runs only when
-started by the user and is not listed for any project type. The work is split over parallel subagents (at most 8 for
-the analysis), and a separate subagent checks the findings from medium severity upwards. The report is written to
+`/toolarium-deep-review [dimensions]` (without dimensions: all) runs a deep analysis of the whole repository (correctness,
+performance, security, resilience, thread safety, memory, test coverage and gaps). It changes no code: it only writes its
+report and the build output of the tests. It runs only when started by the user and is not listed for any project type.
+The work is split by package over parallel subagents (at most 8 for the analysis), and separate subagents check the
+findings from medium severity upwards. The report is written to
 `docs/review/<yyyymmdd>-<run number>.md` in the reviewed repository, and the chat shows the findings as a table sorted by
 severity. Most of the subagents are the `reviewer` subagent, so a model set with `--reviewer-model` also applies to the
 deep review.

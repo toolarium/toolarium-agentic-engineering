@@ -7,6 +7,39 @@ starting points — report any other real problem of the same dimension too.
 Draft: the JDK, Hibernate and Quarkus specifics below are written from experience and not yet checked against
 the official documentation of each version; check a point against the versions of the project before reporting it.
 
+## Correctness
+
+**Generic**
+- Contract: the result differs from what the name, Javadoc, README or interface promises; documented exceptions that
+  are not thrown, or undocumented ones that are.
+- Edge input for each public method: `null`, empty, blank, zero, negative, minimum and maximum, duplicates, very long
+  input; above all for methods that delete or overwrite something.
+- Parsing: input accepted although only a part of it was read; invalid input turned into a valid value; formats that
+  are documented but not supported; what is written can't be read back.
+- Numbers: overflow, sign, rounding, division by zero, precision loss.
+- Conditions: off-by-one, wrong operator, unreachable or missing cases, a default that hides an unknown value.
+- Dates and text: time zone, daylight saving time, locale, encoding, characters outside the basic plane.
+- Similar methods or overloads that behave differently for the same input; the same check present in one place and
+  missing in another.
+- State: objects used after close or reset, copies that share state, results that depend on the order of calls.
+- Differences between platforms and runtime versions that the project supports.
+
+**Java**
+- `equals`, `hashCode` and `compareTo`: symmetric, transitive, consistent with each other, also in subclasses and after
+  serialization.
+- Collections: equality rules of sorted, identity and wrapped maps and sets; changes to a returned or passed collection.
+- `==` on boxed values or strings; `switch` without a default; `Optional` or `null` returned against the contract.
+- Implicit default time zone, locale or charset.
+
+**Quarkus**
+- REST: status codes, content types and validation against the API documentation; missing optional fields in requests.
+- Configuration: defaults and profiles that give a different behaviour than documented.
+- Mapping between DTO and entity: fields forgotten or mixed up.
+
+**Other types**
+- Frontend: loading, empty and error states; form validation different from the backend.
+- Scripts: names with spaces, empty variables, missing arguments, exit codes.
+
 ## Performance
 
 **Generic**
@@ -233,6 +266,8 @@ the official documentation of each version; check a point against the versions o
 - Test quality: assertions that check behaviour (not only "no exception"), tests independent of order, time
   and locale, no real external calls without a test double, no sleeps used for synchronization, no shared static
   state between tests.
+- Tests that can't fail: a result that is never asserted, an assertion that is always true, a failure in another thread
+  that is not noticed, a test that does not reach the case in its name.
 - Whether coverage is measured at all; if not, say so and how the gaps were found instead.
 
 **Java**

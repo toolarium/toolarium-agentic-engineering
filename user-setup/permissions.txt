@@ -38,6 +38,31 @@ allow Bash(mkdir *)
 allow Bash(cd *)
 allow PowerShell(cd *)
 allow PowerShell(Set-Location *)
+allow Bash(git rev-parse *)
+allow PowerShell(git rev-parse *)
+
+# compile check, tests and build in exactly these forms; other tasks (e.g. publish, release) are still asked.
+# No rule with --tests *: the * would also allow further tasks after the test name
+allow Bash(cb -x test -x javadoc -x htmlDependencyReport -x checkstyleMain -x checkstyleTest)
+allow Bash(cb test)
+allow Bash(cb test -q)
+allow Bash(cb jacocoTestReport)
+allow Bash(cb build)
+allow Bash(./gradlew test)
+allow Bash(./gradlew test -q)
+allow Bash(./gradlew build)
+allow PowerShell(cb -x test -x javadoc -x htmlDependencyReport -x checkstyleMain -x checkstyleTest)
+allow PowerShell(cb test)
+allow PowerShell(cb test -q)
+allow PowerShell(cb jacocoTestReport)
+allow PowerShell(cb build)
+allow PowerShell(./gradlew test)
+allow PowerShell(./gradlew test -q)
+allow PowerShell(./gradlew build)
+
+# installed guideline skills, also read by subagents
+allow Read(~/.claude/skills/**)
+
 # these options write to or read from any path
 ask Bash(git * --output*)
 ask Bash(git * --no-index*)
