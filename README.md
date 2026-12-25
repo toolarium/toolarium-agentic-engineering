@@ -144,8 +144,10 @@ task needs it. At the start of each session, the `project-type-context` hook rea
 `/toolarium-deep-review [dimensions]` (without dimensions: all) runs a deep analysis of the whole repository (correctness,
 performance, security, resilience, thread safety, memory, test coverage and gaps). It changes no code: it only writes its
 report and the build output of the tests. It runs only when started by the user and is not listed for any project type.
-The work is split by package over parallel subagents (at most 8 for the analysis), and separate subagents check the
-findings from medium severity upwards. The report is written to
+The work is split by package over parallel subagents; one more checks performance, thread safety, resilience and memory
+across all packages, and one checks the tests (at most 8 for the analysis, depending on the dimensions; for Quarkus
+services the tests are not run, existing results are used). Separate subagents check the findings from
+medium severity upwards. The report is written to
 `docs/review/<yyyymmdd>-<run number>.md` in the reviewed repository, and the chat shows the findings as a table sorted by
 severity. Most of the subagents are the `reviewer` subagent, so a model set with `--reviewer-model` also applies to the
 deep review.

@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.6] - 2026-12-25
+### Changed
+- `/toolarium-deep-review` checks performance, thread safety, resilience and memory also across all packages, with one
+  additional subagent when these dimensions are selected. This uses more tokens.
+- `/toolarium-deep-review` with selected dimensions reports only findings of these dimensions, and with `tests` alone it
+  starts only the check of the tests.
+
+### Fixed
+- `/toolarium-deep-review` no longer asks for permission to read `~/.claude/agents`.
+
 ## [0.6.5] - 2026-12-25
 ### Added
 - The compile check, tests and build run without a permission prompt in exactly the forms the user rules name (e.g.

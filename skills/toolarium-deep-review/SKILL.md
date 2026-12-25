@@ -48,17 +48,26 @@ Record the state that is reviewed now, for the report: commit (`git rev-parse --
 
 ### 2. Split the work
 
-Split **by package, not by dimension**: each code subagent gets a group of related packages (or modules) and checks them
-for all selected dimensions except tests. So every class of these packages is read completely by one subagent that knows
-its context.
+There are three kinds of analysis subagents, at most 8 in total. The selected dimensions decide which are needed:
 
-- About 25 production source files per subagent, fewer if the files are large; a small repository needs only one.
-  Configuration, build files, Dockerfiles and scripts go to the subagent whose packages they belong to, else to the
-  one with the fewest files.
-- The tests dimension has exactly one further subagent, the only one that runs the build.
-- At most 8 analysis subagents in total. If that does not cover a large repository, take the most critical packages
-  first and list the rest under "Not checked".
-- Every production source file is assigned to exactly one subagent or listed under "Not checked".
+| Selected | Package subagents | Runtime subagent | Tests subagent |
+|---|---|---|---|
+| all | yes | yes | yes |
+| correctness or security | yes | if one of its dimensions is selected too | if tests is selected too |
+| only performance, thread-safety, resilience or memory | yes | only if there are several package subagents | if tests is selected too |
+| only tests | no | no | yes |
+
+- **Package subagents**: each gets a group of related packages (or modules) and checks them for all selected dimensions
+  except tests. So every class of these packages is read completely by one subagent that knows its context.
+  - About 25 production source files per subagent, fewer if the files are large; a small repository needs only one.
+  - Configuration, build files, Dockerfiles and scripts go to the subagent whose packages they belong to, else to the
+    one with the fewest files.
+  - Every production source file is assigned to exactly one package subagent or listed under "Not checked" (not if only
+    tests is selected). If the
+    limit does not cover a large repository, take the most critical packages first.
+- **Runtime subagent**: at most one. It checks only performance, thread-safety, resilience and memory (as selected), but across all packages: how the code behaves under load, with several threads, on errors and
+  over a long time. Package subagents easily overlook that while they check each method for wrong results.
+- **Tests subagent**: exactly one, if tests is selected; the only one that runs the build.
 
 ### 3. Analyse in parallel
 
@@ -72,7 +81,7 @@ usable, start it once more; if it fails again, list its part under "Not checked"
 
 A subagent knows only its brief. Give each one:
 
-- the repository path, the map from step 1, its packages and the selected dimensions (for the tests subagent: tests);
+- the repository path, the map from step 1, its kind, its packages (runtime and tests subagent: all) and its dimensions;
 - that it reviews **existing code of the whole scope, not a change**, and that the severities and return format of
   the brief replace its default ones;
 - the scope rule and the rule against needless prompts above, and that it changes nothing and starts no further
@@ -80,11 +89,14 @@ A subagent knows only its brief. Give each one:
 - the absolute path of `checklists.md` in the base directory of this skill, and which parts to read: for each
   of its dimensions the generic part, plus Java for every Java project, Quarkus for a Quarkus service, and "Other
   types" where the repository has a frontend, scripts, a Dockerfile or Kubernetes files; the section "Java libraries"
-  for a library. They are starting points, not limits: report any other real problem;
+  for a library. They are starting points, not limits: report any other real problem
+  of the same dimensions;
 - the absolute paths of the guideline skills that apply to its packages and dimensions (see below);
 - the [analysis rules](#analysis-rules), the [severities](#severity) and the [return format](#return-format), copied
   into the brief;
-- for tests: the [test rules](#test-rules), copied as well, and that the rule to read every production file does not
+- for the runtime subagent: the [runtime rules](#runtime-rules), copied as well, and that they replace the rule to read
+  every production file;
+- for the tests subagent: the [test rules](#test-rules), copied as well, and that the rule to read every production file does not
   apply: it reads the tests completely and production code only where it needs it to judge them.
 
 **Guideline skills** are the standard where they apply; they are in the sibling folders of this skill
@@ -146,8 +158,9 @@ without a verdict as not independently verified; if verification failed complete
 
 - Read **every production source file of your packages completely**, and code of other packages where a call leads there.
   If you can't finish, cover the most critical files first and name every file you did not read.
-- For every public method, compare what the name, Javadoc and README promise with what the code does, for normal and for
-  edge input. For every finding with a wrong result, name the **trigger**: a concrete input or call and the result.
+- Only for the correctness dimension: for every public method, compare what the name, Javadoc and README promise with
+  what the code does, for normal and for edge input.
+- For every finding with a wrong result, name the **trigger**: a concrete input or call and the result.
 - Check version-dependent points against the versions in the map.
 - Report deviations from the guideline skills; don't repeat their rules.
 - Check every finding against the code before returning it: the `file:line` exists and shows the problem, and
@@ -156,6 +169,21 @@ without a verdict as not independently verified; if verification failed complete
 - Low findings only if a user of the code can notice them: at most the 10 most useful ones, with the number of those you
   left out. No small optimizations without a sign that the code is called often, and no style points.
 - Never show the value of a secret, only its location.
+
+## Runtime rules
+
+- First find the relevant classes in all packages with Grep: shared or static mutable state, locks and atomics, threads
+  and executors, waits and sleeps, caches and growing collections, file, network and database access, resources that
+  must be closed, serialization, catch blocks, and repeated work (calls, copies, regular expressions) in loops. Then
+  read these classes completely.
+- Read the configuration too (timeouts, pool sizes, cache limits, profiles, container memory): a limit that is set there
+  is not missing, and values of different packages must fit together.
+- Search and ask only for your dimensions. For each class, ask: what happens with many threads at once, with two calls on the same data, when settings change
+  while calls are running, on an error halfway through, when another system is slow or down, with very large input, and
+  after weeks without a restart?
+- Report a performance problem only with its cost: what is repeated, blocked or copied, and when it becomes noticeable.
+- Leave wrong results that have nothing to do with this to the package subagents.
+- Under `not checked:`, name the classes you found but did not read.
 
 ## Test rules
 
@@ -199,8 +227,8 @@ Subagents return only this, without introduction or closing text:
 ## Report
 
 The report file is Markdown and starts with `# Deep review <yyyy-mm-dd>, run <run number>`, followed by the repository
-name, the commit and whether there were uncommitted changes (both from step 1), the dimensions, and the models: yours,
-and that of the `reviewer` subagent if its definition sets another one. Then, in this order:
+name, the commit and whether there were uncommitted changes (both from step 1), the dimensions, and your model (the
+subagents may use another one; don't look up their definition). Then, in this order:
 
 1. **Summary** — three to five sentences: overall state, the most important risks, and what to do first.
 2. **Findings** — first the same table as in the chat, but with all findings. Then the critical, high and medium ones
