@@ -38,24 +38,25 @@ jobs:
 
   #######################################################################
   # macOS - shell test scripts (test/bin/*)
+  # Disabled: macOS runners are rarely available. Remove the "# " to enable the job again.
   #######################################################################
-  agentic-test-macos:
-    runs-on: macos-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v5
-
-      - name: Set executable permissions
-        run: chmod -R +x bin/ test/bin/
-
-      - name: agentic-setup-test
-        run: test/bin/agentic-setup-test
-
-      - name: agentic-hooks-test
-        run: test/bin/agentic-hooks-test
-
-      - name: agentic-evals-test
-        run: test/bin/agentic-evals-test
+  # agentic-test-macos:
+  #   runs-on: macos-latest
+  #   steps:
+  #     - name: Checkout repository
+  #       uses: actions/checkout@v5
+  #
+  #     - name: Set executable permissions
+  #       run: chmod -R +x bin/ test/bin/
+  #
+  #     - name: agentic-setup-test
+  #       run: test/bin/agentic-setup-test
+  #
+  #     - name: agentic-hooks-test
+  #       run: test/bin/agentic-hooks-test
+  #
+  #     - name: agentic-evals-test
+  #       run: test/bin/agentic-evals-test
 
 
   #######################################################################
