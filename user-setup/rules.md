@@ -53,7 +53,10 @@ Before you report a task as finished:
 
 ## toolarium conventions
 
-- Build with `cb` when it is available (`cb build`, `cb test -q`); use `./gradlew` only as fallback.
+- Build with plain `cb` (compile, Javadoc, checkstyle, tests, coverage; no `cb build`), only the tests with
+  `cb test -q`; use `./gradlew` only as fallback.
+- Never release: no `release` task or any other release task of `cb` or Gradle, also not through scripts or other
+  tools. Only the user releases.
 - Call `cb <task>` directly; never `source` it (no `source cb --setenv`, no `. cb --setenv`): it causes a permission
   prompt each time and the environment is lost after the command. If a command needs the cb environment and it is
   missing, ask the user to run `source cb --setenv` (Windows command prompt: `cb --setenv`) and restart the agent

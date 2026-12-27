@@ -96,8 +96,11 @@ A subagent knows only its brief. Give each one:
   into the brief;
 - for the runtime subagent: the [runtime rules](#runtime-rules), copied as well, and that they replace the rule to read
   every production file;
-- for the tests subagent: the [test rules](#test-rules), copied as well, and that the rule to read every production file does not
-  apply: it reads the tests completely and production code only where it needs it to judge them.
+- for the tests subagent: the [test rules](#test-rules) with the [build results](#build-results), copied as well, whether
+  security is selected, and that the rule to read every production file does not apply: it reads the tests completely and
+  production code only where it needs it to judge them.
+
+If security is selected without tests, no build runs: list the vulnerability scan under "Not checked" in the report.
 
 **Guideline skills** are the standard where they apply; they are in the sibling folders of this skill
 (`../<name>/SKILL.md`): `toolarium-java-coding-standards`, `toolarium-java-testing`,
@@ -124,7 +127,8 @@ not verified. The brief has:
 - that these are findings about **existing code, not a change** with a requirement;
 - the scope rule, and for a deviation from a guideline skill the absolute path of that skill;
 - the [severities](#severity), copied into the brief; they replace the subagent's default ones;
-- for a finding observed by running the tests: the test output, and that it counts as proof of the failure;
+- for a finding observed by running the build (failed test, Javadoc, checkstyle, image, vulnerability scan): the relevant
+  output, and that it counts as proof; for a vulnerability, only check if the code or image really uses the package;
 - the return format, which replaces the subagent's default one: **one line for every finding**, also the confirmed
   ones, with its number, `confirmed`, `refuted` or `suspected` (depends on runtime behaviour that can't be checked by
   reading), the reason, and a corrected severity if needed;
@@ -150,9 +154,11 @@ without a verdict as not independently verified; if verification failed complete
    `#` is the number of the finding in the report; status is `confirmed`, `suspected` or `not
    verified`. If there are more than about 30 findings, show the low ones only as a count.
 3. If the file can't be written, say so and give the full report in the chat instead.
-4. If there are security findings, remind the user to check them before committing the report, above all in a public
+4. If the build raised the Quarkus version or migrated the service, say so first in the chat and at the start of the summary:
+   the analysis may have read files from before or after the change.
+5. If there are security findings, remind the user to check them before committing the report, above all in a public
    repository.
-5. Compare `git status --short` with the state from step 1. If anything besides the report changed, tell the user what,
+6. Compare `git status --short` with the state from step 1. If anything besides the report changed, tell the user what,
    and don't revert it: the user may have been working in the meantime.
 
 ## Analysis rules
@@ -193,20 +199,51 @@ without a verdict as not independently verified; if verification failed complete
   hosts other than `localhost`, credentials from the environment, tests tagged as integration tests. Don't run
   tests that would reach real external systems; report them as not checked. Containers started by the tests
   themselves (Dev Services, Testcontainers) are fine.
-- **Quarkus services: don't build**, also where the checklist says "run the tests"; the build commands below don't apply
-  to them. A build with common-gradle-build can raise the Quarkus version or migrate the service, which changes sources.
-  Read existing results in `build/test-results/` and `build/reports/jacoco/` instead and state their date; if there are
-  none, report the tests as not run and suggest that the user runs `cb test -q` before the next review.
-- All other projects: build in the repository itself, never in a copy.
-- Run with cb (not for Quarkus services): `cb test -q` (fallback `./gradlew test -q`; other build tools: the project's
-  test command). Record failing, skipped and disabled tests.
-- Coverage (not for Quarkus services): if the build files configure JaCoCo or use common-gradle-build, run the report
-  (`cb jacocoTestReport`) and read `build/reports/jacoco/`. Otherwise map each main class to its tests by name and
-  by what the tests call, and say that no coverage was measured.
+- **Never release**: no `release` task or any other release task, in no form.
+- Build in the repository itself, never in a copy. With cb, run plain **`cb`**: the normal build of
+  the developers, with compilation, Javadoc, checkstyle of source and tests, tests and coverage report. No `cb build`, no
+  separate `cb test` or `cb jacocoTestReport` before or after it. Only if its tests would reach real external systems,
+  leave the build out and say so. Give the command the longest timeout (10 minutes).
+- If Javadoc or checkstyle fails and stops the build, report that as a finding and run `cb` once more without the failed
+  step, in exactly one of these forms: `cb -x javadoc`, `cb -x checkstyleMain -x checkstyleTest` or
+  `cb -x javadoc -x checkstyleMain -x checkstyleTest`.
+- **Quarkus services** are built the same way. The build raises an outdated Quarkus version or migrates the service
+  (`gradle.properties`, sources, `quarkus-migration.md`) and then stops for a restart. In this case don't start it again and
+  revert nothing: return the changed files and say that the user should review them first; tests, image and scan are
+  then not checked, unless there are existing [build results](#build-results); state their date.
+- Without cb: `./gradlew build`, and `./gradlew test -q` if it stops before the tests; other build tools: the project's test
+  command. Image and vulnerability scan are not checked then.
+- Record failing, skipped and disabled tests. If no coverage was measured, map each main class to its tests by name and by
+  what the tests call, and say so.
+- **Container image**, if the project has the task `dockerBuild` (project types `container`, `quarkus`, `java-application`, `nodejs`,
+  `kubernetes-product`) and a Dockerfile or an image configuration: if `cb` did not build it, run `cb dockerBuild`, with
+  the same `-x` options after it as the last successful `cb`. Report a failed build of the image itself as a finding; if
+  Docker is not available, report the image as not checked.
+- **Vulnerability scan**: `cb` scans the dependencies, and the image if one was built, if the user has set
+  `CB_VULNERABILITY_SCANNER_ENABLED=true`; don't set variables yourself. Take the vulnerabilities from the output of the
+  build and return them as **security** findings: package, version, CVE, fixed version
+  and whether the image or a dependency is affected. If the scan did not run (variable not set, or Trivy not available),
+  report it as not checked, with the reason. No scan output is not the same as no vulnerabilities.
+  If security is not selected, give only the number of vulnerabilities per severity in the `build:` part.
+- A build with common-gradle-build can remove files such as `.checkstyle` from the Git index and extend `.gitignore`. Name
+  such changes in your result and don't revert them; `CB_DISABLE_GIT_CLEANUP=true` in the user's environment prevents them.
 - If the build can't run, say so and continue with reading only.
+- Add a `build:` part to the return format: the command, and for each of compilation, Javadoc, checkstyle, image and
+  vulnerability scan: passed, failed or not checked (with the reason).
 - Add a `tests:` part to the return format: the test result (passed, failed, skipped), coverage numbers if measured,
   what is well covered, and the gaps ranked by risk, each with the test to add. Gaps go only there; findings are
   real defects in the tests or the code, e.g. a failing test or one that calls a real external system.
+
+### Build results
+
+Folders of common-gradle-build; other builds use their own (e.g. `build/test-results/`, `build/reports/jacoco/`):
+
+| Result | Folder |
+|---|---|
+| Tests | `build/reports/junit/` |
+| Coverage | `build/reports/testcoverage/` (`jacocoTestReport.xml`) |
+| Checkstyle | `build/reports/checkstyle/` (`main.html`, `test.html`) |
+| Vulnerabilities | none, only in the output of the build |
 
 ## Severity
 
@@ -242,7 +279,8 @@ subagents may use another one; don't look up their definition). Then, in this or
 3. **Low findings** — all of them, grouped by package (last group: build, configuration and several packages), one line
    each: `<number>. dimension — title — file:line` with all locations, the trigger if there is one, and the status. They
    are `not verified`, except those the verification lowered to low: add their suggested fix.
-4. **Test coverage** (if selected) — test result (passed, failed, skipped), coverage numbers if measured, what is
+4. **Build and test coverage** (if tests is selected) — the result of each build step, also of the image and the
+   vulnerability scan; test result (passed, failed, skipped), coverage numbers if measured, what is
    well covered, and the gaps: untested critical code first (error paths, concurrency, resilience, security checks,
    persistence), each with the test to add. Rank by risk, not by coverage percentage, and say that the gaps are not
    independently verified.

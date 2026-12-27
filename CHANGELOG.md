@@ -4,6 +4,22 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.8] - 2026-12-27
+### Added
+- `/toolarium-deep-review` also reports the result of Javadoc and checkstyle, builds the container image if the project has
+  one, and reports vulnerabilities if `CB_VULNERABILITY_SCANNER_ENABLED=true` is set and Trivy is installed.
+- `cb`, `cb dockerBuild` and `cb` without Javadoc or checkstyle (`-x javadoc`, `-x checkstyleMain -x checkstyleTest`) run
+  without a permission prompt.
+
+### Changed
+- Claude can no longer run the release tasks of `cb` and `./gradlew`: they are denied instead of asked.
+- `/toolarium-deep-review` runs the normal build `cb` instead of single tasks, now also for Quarkus services. As in every
+  build, an outdated Quarkus version is raised or migrated; the review then reports it and does not build again.
+
+### Fixed
+- `/toolarium-deep-review` looked for existing test and coverage results in the wrong folders, and it could
+  ask for permission to create the coverage report.
+
 ## [0.6.7] - 2026-12-27
 ### Changed
 - `/toolarium-deep-review` lists all low findings in the report instead of at most 10 for each subagent. The chat still

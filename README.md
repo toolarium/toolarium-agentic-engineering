@@ -128,7 +128,7 @@ version, run the setup again.
 | File in `~/.claude` | Change |
 |---|---|
 | `CLAUDE.md` | Adds a marked block that imports [user-setup/rules.md](user-setup/rules.md) (collaboration, workflow, Definition of Done (agent part), boundaries, toolarium conventions) |
-| `settings.json` | Adds the rules of [user-setup/permissions.txt](user-setup/permissions.txt) (deny `git commit`/`git push`/`git stash` and reading or writing credentials, allow read-only git commands, `cd`, `mkdir` and files in the temp work folder `<temp>/toolarium-agentic-engineering/`) plus the deny/ask rules of all organization configs found, disables the `auto` and `bypassPermissions` modes and the agent attribution in commits and pull requests (`attribution`), and registers the hooks [block-credential-access](templates/claude-code/hooks/block-credential-access.sh), [block-git-write](templates/claude-code/hooks/block-git-write.sh), [check-temp-script](templates/claude-code/hooks/check-temp-script.sh) (checks scripts in the temp work folder), [check-override-recorded](templates/claude-code/hooks/check-override-recorded.sh), [project-type-context](templates/claude-code/hooks/project-type-context.sh), [organization-hooks](templates/claude-code/hooks/organization-hooks.sh) and the data-privacy hooks ([pre](templates/claude-code/hooks/data-privacy-pre-tool-use.sh), [post](templates/claude-code/hooks/data-privacy-post-tool-use.sh)) |
+| `settings.json` | Adds the rules of [user-setup/permissions.txt](user-setup/permissions.txt) (deny `git commit`/`git push`/`git stash`, release tasks of `cb` and `./gradlew`, and reading or writing credentials; allow read-only git commands, `cd`, `mkdir`, the build (`cb`, `cb test`, `cb dockerBuild`) and files in the temp work folder `<temp>/toolarium-agentic-engineering/`) plus the deny/ask rules of all organization configs found, disables the `auto` and `bypassPermissions` modes and the agent attribution in commits and pull requests (`attribution`), and registers the hooks [block-credential-access](templates/claude-code/hooks/block-credential-access.sh), [block-git-write](templates/claude-code/hooks/block-git-write.sh), [check-temp-script](templates/claude-code/hooks/check-temp-script.sh) (checks scripts in the temp work folder), [check-override-recorded](templates/claude-code/hooks/check-override-recorded.sh), [project-type-context](templates/claude-code/hooks/project-type-context.sh), [organization-hooks](templates/claude-code/hooks/organization-hooks.sh) and the data-privacy hooks ([pre](templates/claude-code/hooks/data-privacy-pre-tool-use.sh), [post](templates/claude-code/hooks/data-privacy-post-tool-use.sh)) |
 | `skills/` | Installs the guideline skills of [skills/](skills/) — loaded only when a task needs them |
 | `agents/` | Installs the subagents of [user-setup/agents/](user-setup/agents/): the read-only [reviewer](user-setup/agents/reviewer.md) |
 | `toolarium-agentic-engineering.managed`, `.skills`, `.agents` | The rules, skills and agents added by the setup, so an update can remove what is no longer provided |
@@ -143,14 +143,18 @@ task needs it. At the start of each session, the `project-type-context` hook rea
 
 `/toolarium-deep-review [dimensions]` (without dimensions: all) runs a deep analysis of the whole repository (correctness,
 performance, security, resilience, thread safety, memory, test coverage and gaps). It changes no code: it only writes its
-report and the build output of the tests. It runs only when started by the user and is not listed for any project type.
+report and runs the normal build, which can also update `.gitignore` and the Git index (see below). It runs only when started by the user and is not listed for any project type.
 The work is split by package over parallel subagents; one more checks performance, thread safety, resilience and memory
-across all packages, and one checks the tests (at most 8 for the analysis, depending on the dimensions; for Quarkus
-services the tests are not run, existing results are used). Separate subagents check the findings from
-medium severity upwards. The report is written to
+across all packages, and one runs the build and checks the tests (at most 8 for the analysis, depending on the
+dimensions). Separate subagents check the findings from medium severity upwards. The report is written to
 `docs/review/<yyyymmdd>-<run number>.md` in the reviewed repository, and the chat shows the findings as a table sorted by
 severity. Most of the subagents are the `reviewer` subagent, so a model set with `--reviewer-model` also applies to the
 deep review.
+
+With common-gradle-build, the review runs the normal build `cb`, including the container image if the project has one. As
+in every build, an outdated Quarkus version is raised or migrated; the review then reports it. Set these variables before
+you start Claude if you want them: `CB_VULNERABILITY_SCANNER_ENABLED=true` (scan with Trivy, which must be installed) and
+`CB_DISABLE_GIT_CLEANUP=true` (the build leaves the Git index and `.gitignore` unchanged).
 
 ### Data privacy
 
