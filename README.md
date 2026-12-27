@@ -151,6 +151,9 @@ dimensions). Separate subagents check the findings from medium severity upwards.
 severity. Most of the subagents are the `reviewer` subagent, so a model set with `--reviewer-model` also applies to the
 deep review.
 
+The report describes a test for each critical and high finding. At the end, Claude asks whether it should write and run
+these tests; only after a yes it adds them to the project's test code. They fail until the finding is fixed.
+
 With common-gradle-build, the review runs the normal build `cb`, including the container image if the project has one. As
 in every build, an outdated Quarkus version is raised or migrated; the review then reports it. Set these variables before
 you start Claude if you want them: `CB_VULNERABILITY_SCANNER_ENABLED=true` (scan with Trivy, which must be installed) and

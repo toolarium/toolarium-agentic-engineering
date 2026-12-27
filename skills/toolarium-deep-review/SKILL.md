@@ -12,8 +12,8 @@ last section.
 
 Analyse the whole repository in the current folder and report. **Change nothing** except the new report file in
 `docs/review/`, which only you write: no other edits, no commits, no dependency updates, no fixes — suggested fixes go
-into the report only. Subagents write nothing in the repository, apart from the build output of the
-tests.
+into the report only. Subagents write nothing in the repository, apart from the build output of the tests. The only
+exception are the tests of step 7, after the user agreed.
 
 You are the **orchestrator**: map the repository, start the subagents, merge their results and write the report.
 Leave the analysis itself to the subagents, so that your context stays small.
@@ -161,6 +161,26 @@ without a verdict as not independently verified; if verification failed complete
 6. Compare `git status --short` with the state from step 1. If anything besides the report changed, tell the user what,
    and don't revert it: the user may have been working in the meantime.
 
+### 7. Offer the tests
+
+Only if there are confirmed or suspected critical or high findings that a test can show: end the answer in the chat with
+one question, e.g. "Shall I write the tests for findings 1, 2 and 3?", and name those that need Docker or a database.
+Then stop. Without a clear yes, write nothing. After a yes, for the findings the user agreed to:
+
+1. Write the test described under **Proof** into the test folders of the project, in the style of its existing tests and by
+   `toolarium-java-testing` in a Java project; tests that need a real database or container go to the integration tests, if
+   the project has them. Change only test code: no production code, no build files, and don't fix the finding.
+2. Don't write a test that could delete or overwrite files outside a temporary test folder, or reach a real external
+   system; say so and leave it at the description.
+3. Run only the new tests, by the [test rules](#test-rules) about external systems, Quarkus services and releases, with a
+   single command, e.g. `cb test --tests "<class>"`. The user may have to approve it.
+4. Tell the user for each finding: the test **fails for the reason in the finding** (reproduced), passes (the finding is
+   wrong or the test does not reach it; say which is more likely and why), or could not run. A compile error or another
+   failure proves nothing: correct the test first. For a race, say how often it was run.
+5. Add the result to the finding in the report file: `Test: <class and method>, reproduced | not reproduced | not run`.
+6. Remind the user that the tests that fail break the build until the finding is fixed, so test and fix belong into the
+   same commit.
+
 ## Analysis rules
 
 - Read **every production source file of your packages completely**, and code of other packages where a call leads there.
@@ -259,7 +279,9 @@ Subagents return only this, without introduction or closing text:
 
 - all critical, high and medium findings, ranked and kept short: `[severity] dimension — title`, `file:line` (all
   locations of the same problem), evidence (a short quote or description), trigger (if there is one: input and
-  result), impact (what happens, when), suggested fix; add `suspected` where it applies;
+  result), impact (what happens, when), suggested fix; for critical and high ones also the proof: a test that fails as long
+  as the problem exists (setup, steps, expected result, and the database or other system it needs); add `suspected` where
+  it applies;
 - all low findings, one line each: `[low] dimension — title — file:line` (all locations of the same problem), with the
   trigger in a few words if there is one, and `suspected` where it applies;
 - `not checked:` what was left out, with the names of files not read, and why.
@@ -275,7 +297,9 @@ subagents may use another one; don't look up their definition). Then, in this or
    the number of low ones. Then the critical, high and medium ones
    in detail, sorted by severity. One entry per finding: `### <number>. [severity] dimension — title`, then
    `file:line`, the status, the evidence (a short quote or description of the code), the trigger if there is one, the
-   impact (what happens, when), and the suggested fix. Group repeated instances of the same problem into one entry with all locations.
+   impact (what happens, when), and the suggested fix. For critical and high findings add **Proof**: the test that would
+   show the problem, described and not run; adapt it if the verification changed the finding. Group repeated instances of
+   the same problem into one entry with all locations.
 3. **Low findings** — all of them, grouped by package (last group: build, configuration and several packages), one line
    each: `<number>. dimension — title — file:line` with all locations, the trigger if there is one, and the status. They
    are `not verified`, except those the verification lowered to low: add their suggested fix.
