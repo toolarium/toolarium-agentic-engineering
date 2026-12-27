@@ -15,6 +15,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 - Claude can no longer run the release tasks of `cb` and `./gradlew`: they are denied instead of asked.
 - `/toolarium-deep-review` runs the normal build `cb` instead of single tasks, now also for Quarkus services. As in every
   build, an outdated Quarkus version is raised or migrated; the review then reports it and does not build again.
+- `/toolarium-deep-review` also looks for documented promises without a test, and for tests that reach their case only by
+  chance or are skipped silently.
 
 ### Fixed
 - `/toolarium-deep-review` looked for existing test and coverage results in the wrong folders, and it could

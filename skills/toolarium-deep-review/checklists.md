@@ -268,6 +268,10 @@ the official documentation of each version; check a point against the versions o
   state between tests.
 - Tests that can't fail: a result that is never asserted, an assertion that is always true, a failure in another thread
   that is not noticed, a test that does not reach the case in its name.
+- Promises of README and Javadoc about transactions, locking, concurrency and errors: each needs a test that fails when
+  the promise is broken (e.g. "does not commit": roll back, then expect no rows).
+- Tests that reach their case only by chance (e.g. a race that may not happen) or are skipped silently (e.g. without
+  Docker), so that a green build proves nothing: report them as a gap, for critical code near the top.
 - Whether coverage is measured at all; if not, say so and how the gaps were found instead.
 
 **Java**
