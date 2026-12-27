@@ -142,7 +142,7 @@ task needs it. At the start of each session, the `project-type-context` hook rea
 [project-types/](project-types/). No project file is changed.
 
 `/toolarium-deep-review [dimensions]` (without dimensions: all) runs a deep analysis of the whole repository (correctness,
-performance, security, resilience, thread safety, memory, test coverage and gaps). It changes no code: it only writes its
+performance, security, resilience, thread safety, memory, test coverage and gaps). The review changes no code: it only writes its
 report and runs the normal build, which can also update `.gitignore` and the Git index (see below). It runs only when started by the user and is not listed for any project type.
 The work is split by package over parallel subagents; one more checks performance, thread safety, resilience and memory
 across all packages, and one runs the build and checks the tests (at most 8 for the analysis, depending on the
@@ -152,7 +152,8 @@ severity. Most of the subagents are the `reviewer` subagent, so a model set with
 deep review.
 
 The report describes a test for each critical and high finding. At the end, Claude asks whether it should write and run
-these tests; only after a yes it adds them to the project's test code. They fail until the finding is fixed.
+these tests. Only after a yes it adds them to the project's test code and reports for each finding whether the problem was
+reproduced. A test that reproduces a problem fails until the finding is fixed.
 
 With common-gradle-build, the review runs the normal build `cb`, including the container image if the project has one. As
 in every build, an outdated Quarkus version is raised or migrated; the review then reports it. Set these variables before

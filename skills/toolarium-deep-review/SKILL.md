@@ -1,6 +1,6 @@
 ---
 name: toolarium-deep-review
-description: Deep analysis of a whole repository (library or service) for correctness, performance, security, resilience, thread safety and memory, plus what unit tests cover and where the gaps are; changes no code, runs parallel subagents and writes a report sorted by severity to docs/review. Started only by the user with /toolarium-deep-review [dimensions].
+description: Deep analysis of a whole repository (library or service) for correctness, performance, security, resilience, thread safety and memory, plus what unit tests cover and where the gaps are; changes no code (tests for serious findings only after a yes), runs parallel subagents and writes a report sorted by severity to docs/review. Started only by the user with /toolarium-deep-review [dimensions].
 argument-hint: "[correctness,performance,security,resilience,thread-safety,memory,tests]"
 disable-model-invocation: true
 ---
@@ -163,23 +163,30 @@ without a verdict as not independently verified; if verification failed complete
 
 ### 7. Offer the tests
 
-Only if there are confirmed or suspected critical or high findings that a test can show: end the answer in the chat with
-one question, e.g. "Shall I write the tests for findings 1, 2 and 3?", and name those that need Docker or a database.
-Then stop. Without a clear yes, write nothing. After a yes, for the findings the user agreed to:
+Only if there are critical or high findings, confirmed or suspected, with a **Proof** in the report: after everything in
+step 6, end the chat answer with one question, e.g. "Shall I write the tests for findings 1, 2 and 3?". Name those that
+need Docker or a database. Then stop. Without a clear yes, write nothing. After a yes, for the findings the user agreed to:
 
-1. Write the test described under **Proof** into the test folders of the project, in the style of its existing tests and by
-   `toolarium-java-testing` in a Java project; tests that need a real database or container go to the integration tests, if
-   the project has them. Change only test code: no production code, no build files, and don't fix the finding.
-2. Don't write a test that could delete or overwrite files outside a temporary test folder, or reach a real external
-   system; say so and leave it at the description.
-3. Run only the new tests, by the [test rules](#test-rules) about external systems, Quarkus services and releases, with a
-   single command, e.g. `cb test --tests "<class>"`. The user may have to approve it.
-4. Tell the user for each finding: the test **fails for the reason in the finding** (reproduced), passes (the finding is
-   wrong or the test does not reach it; say which is more likely and why), or could not run. A compile error or another
-   failure proves nothing: correct the test first. For a race, say how often it was run.
-5. Add the result to the finding in the report file: `Test: <class and method>, reproduced | not reproduced | not run`.
-6. Remind the user that the tests that fail break the build until the finding is fixed, so test and fix belong into the
-   same commit.
+1. If the build of this review stopped because it raised the Quarkus version or migrated the service, or if no build ran
+   and the service is a Quarkus service, say before writing that running the tests can change the version and sources, and
+   ask whether to run them or only write them.
+2. Write the test into the test folders of the project, in the style of its existing tests (read them for this, also if
+   the tests dimension was not selected) and by `toolarium-java-testing` in a Java project. Tests that need a real
+   database or container go to the integration tests, if the project has them. Change only test code: no production
+   code, no build files, and don't fix the finding.
+3. Every test must end by itself: a time limit for deadlocks and endless waits, a small fixed size for memory and load.
+   Don't write a test that could delete or overwrite files outside a temporary test folder, exhaust the memory of the
+   computer, or reach a real external system; say so and leave it at the description.
+4. Run only the new tests, by the [test rules](#test-rules), with a single command: `cb test --tests "<class>"`, without cb
+   `./gradlew test --tests "<class>"` or the command of the project's build tool; for integration tests the task or option
+   the project defines for them. The user may have to approve it. If there is no such command, report "not run".
+5. Tell the user for each finding: the test **fails for the reason in the finding** (reproduced), passes (not reproduced:
+   the finding is wrong or the test does not reach it; say which is more likely and why), or was not run. A compile error
+   or another failure proves nothing: correct the test first. For a race, say how often it was run.
+6. Add the result to the finding in the report file, if there is one: `Test: <class and method>, reproduced | not
+   reproduced | not run`. If it was not reproduced, change the status in the entry and the table to `suspected`.
+7. Compare `git status --short` again and name everything that changed besides the new tests and the report. Remind the
+   user that failing tests break the build until the finding is fixed, so test and fix belong into the same commit.
 
 ## Analysis rules
 
@@ -279,9 +286,10 @@ Subagents return only this, without introduction or closing text:
 
 - all critical, high and medium findings, ranked and kept short: `[severity] dimension — title`, `file:line` (all
   locations of the same problem), evidence (a short quote or description), trigger (if there is one: input and
-  result), impact (what happens, when), suggested fix; for critical and high ones also the proof: a test that fails as long
-  as the problem exists (setup, steps, expected result, and the database or other system it needs); add `suspected` where
-  it applies;
+  result), impact (what happens, when), suggested fix; for critical and high ones also the proof, only described, not
+  written or run: a test that fails as long as the problem exists (setup, steps, expected result, and the database or
+  other system it needs), or "no test possible" with the reason (e.g. a vulnerable dependency, a secret); add `suspected`
+  where it applies;
 - all low findings, one line each: `[low] dimension — title — file:line` (all locations of the same problem), with the
   trigger in a few words if there is one, and `suspected` where it applies;
 - `not checked:` what was left out, with the names of files not read, and why.
@@ -297,8 +305,9 @@ subagents may use another one; don't look up their definition). Then, in this or
    the number of low ones. Then the critical, high and medium ones
    in detail, sorted by severity. One entry per finding: `### <number>. [severity] dimension — title`, then
    `file:line`, the status, the evidence (a short quote or description of the code), the trigger if there is one, the
-   impact (what happens, when), and the suggested fix. For critical and high findings add **Proof**: the test that would
-   show the problem, described and not run; adapt it if the verification changed the finding. Group repeated instances of
+   impact (what happens, when), and the suggested fix. For findings that are critical or high after the verification add
+   **Proof**: the test that would show the problem, described and not run, or in one line why no test can show it. Write it
+   yourself if the verification raised the finding, and leave it out if it lowered it. Group repeated instances of
    the same problem into one entry with all locations.
 3. **Low findings** — all of them, grouped by package (last group: build, configuration and several packages), one line
    each: `<number>. dimension — title — file:line` with all locations, the trigger if there is one, and the status. They

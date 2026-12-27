@@ -18,7 +18,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 - `/toolarium-deep-review` also looks for documented promises without a test, and for tests that reach their case only by
   chance or are skipped silently.
 - The report of `/toolarium-deep-review` describes a test for each critical and high finding that would prove the problem.
-  After the review it offers to write and run these tests; without a yes, no code is changed.
+  After the review it offers to write and run these tests, and does so only after a yes.
 
 ### Fixed
 - `/toolarium-deep-review` looked for existing test and coverage results in the wrong folders, and it could
