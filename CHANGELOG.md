@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.7] - 2026-12-27
+### Changed
+- `/toolarium-deep-review` lists all low findings in the report instead of at most 10 for each subagent. The chat still
+  shows only their number if there are many findings.
+- `/toolarium-deep-review` lists findings which its own check refuted, with the reason, instead of dropping them.
+
 ## [0.6.6] - 2026-12-25
 ### Changed
 - `/toolarium-deep-review` checks performance, thread safety, resilience and memory also across all packages, with one

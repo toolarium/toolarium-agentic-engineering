@@ -131,8 +131,9 @@ not verified. The brief has:
 - the rule against needless prompts above, and that it changes nothing, starts no further subagents and never shows the
   value of a secret.
 
-Drop refuted findings, mark suspected ones, apply corrected severities, sort again by severity and renumber all
-findings from 1 without gaps, the low ones last. If a verdict looks wrong, check the code yourself. Mark every finding
+Move refuted findings to their own list in the report, with the reason; mark suspected ones, apply corrected severities,
+sort again by severity (the low ones last and by package, those without a package at the end) and renumber all findings
+from 1 without gaps. If a verdict looks wrong, check the code yourself. Mark every finding
 without a verdict as not independently verified; if verification failed completely, say so in the summary.
 
 ### 6. Report
@@ -166,8 +167,8 @@ without a verdict as not independently verified; if verification failed complete
 - Check every finding against the code before returning it: the `file:line` exists and shows the problem, and
   nothing elsewhere already handles it. Drop what you can't show. Mark a finding `suspected` if it depends on
   runtime behaviour you could not check.
-- Low findings only if a user of the code can notice them: at most the 10 most useful ones, with the number of those you
-  left out. No small optimizations without a sign that the code is called often, and no style points.
+- Return **every** finding you can show in the code, also the low ones, without a limit on their number: never drop one
+  silently because it is small. Pure style points and optimizations without a noticeable effect are no findings.
 - Never show the value of a secret, only its location.
 
 ## Runtime rules
@@ -182,7 +183,8 @@ without a verdict as not independently verified; if verification failed complete
   while calls are running, on an error halfway through, when another system is slow or down, with very large input, and
   after weeks without a restart?
 - Report a performance problem only with its cost: what is repeated, blocked or copied, and when it becomes noticeable.
-- Leave wrong results that have nothing to do with this to the package subagents.
+- Don't search for wrong results that have nothing to do with this, the package subagents do that; if you come across one,
+  return it in one line.
 - Under `not checked:`, name the classes you found but did not read.
 
 ## Test rules
@@ -221,7 +223,8 @@ Subagents return only this, without introduction or closing text:
 - all critical, high and medium findings, ranked and kept short: `[severity] dimension — title`, `file:line` (all
   locations of the same problem), evidence (a short quote or description), trigger (if there is one: input and
   result), impact (what happens, when), suggested fix; add `suspected` where it applies;
-- low findings, one line each: `[low] dimension — title — file:line`, and the number of low findings left out;
+- all low findings, one line each: `[low] dimension — title — file:line` (all locations of the same problem), with the
+  trigger in a few words if there is one, and `suspected` where it applies;
 - `not checked:` what was left out, with the names of files not read, and why.
 
 ## Report
@@ -231,16 +234,20 @@ name, the commit and whether there were uncommitted changes (both from step 1), 
 subagents may use another one; don't look up their definition). Then, in this order:
 
 1. **Summary** — three to five sentences: overall state, the most important risks, and what to do first.
-2. **Findings** — first the same table as in the chat, but with all findings. Then the critical, high and medium ones
+2. **Findings** — first the same table as in the chat, with the critical, high and medium findings and one last row with
+   the number of low ones. Then the critical, high and medium ones
    in detail, sorted by severity. One entry per finding: `### <number>. [severity] dimension — title`, then
    `file:line`, the status, the evidence (a short quote or description of the code), the trigger if there is one, the
    impact (what happens, when), and the suggested fix. Group repeated instances of the same problem into one entry with all locations.
-3. **Low findings** — one line each: `<number>. dimension — title — file:line`; not independently verified, except those
-   the verification lowered to low.
+3. **Low findings** — all of them, grouped by package (last group: build, configuration and several packages), one line
+   each: `<number>. dimension — title — file:line` with all locations, the trigger if there is one, and the status. They
+   are `not verified`, except those the verification lowered to low: add their suggested fix.
 4. **Test coverage** (if selected) — test result (passed, failed, skipped), coverage numbers if measured, what is
    well covered, and the gaps: untested critical code first (error paths, concurrency, resilience, security checks,
    persistence), each with the test to add. Rank by risk, not by coverage percentage, and say that the gaps are not
    independently verified.
-5. **Not checked** — dimensions, packages, files, tests, low findings or questions left out, and why (time, build failed, needs runtime
+5. **Refuted** — findings the verification refuted, one line each: original severity, dimension, title, `file:line` and
+   the reason, so that the user can disagree; leave the section out if there are none.
+6. **Not checked** — dimensions, packages, files, tests or questions left out, and why (time, build failed, needs runtime
    data, external systems, subagent failed); how many subagents ran and how many findings the verification refuted;
    and that this review comes from a draft skill.
