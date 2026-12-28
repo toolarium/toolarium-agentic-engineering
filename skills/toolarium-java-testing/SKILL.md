@@ -22,8 +22,8 @@ common-gradle-build 1.8.0 or newer. Commands and variables: `toolarium-common-bu
 
 **Running them:**
 - Folder exists and the change touches code that integration tests cover: run `cb integration` after the unit tests. If
-  they did not run (no Docker, not affected, or disabled by `CB_INTEGRATION_ENABLED=false`: the build is green, but prints
-  that they are disabled), say so; never report "all tests passed" without them.
+  they did not run (no Docker, not affected, or disabled by `CB_INTEGRATION_ENABLED=false`: the build is green,
+  Gradle only shows the task as skipped), say so; never report "all tests passed" without them.
 - Folder does not exist: never run `cb integration`, it would create the folder. The only exception: the user asks for help
   to create integration tests.
 
