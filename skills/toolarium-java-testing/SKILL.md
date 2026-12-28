@@ -14,6 +14,15 @@ description: Java testing standards: every code change is covered by a unit test
 
 If a test class does not exist for the changed class, create one.
 
+## Null Parameters
+
+Test the null handling of public methods (rules: `toolarium-java-coding-standards`):
+- An invalid `null` parameter: expect the `IllegalArgumentException` and check its message.
+- An allowed `null` parameter: check the behaviour documented in the Javadoc, e.g. that the default separator is used or
+  that `null` is returned.
+- The exceptions of the rule: check the inherited contract (e.g. `equals(null)` returns `false`), or status 400 for a
+  REST endpoint.
+
 ## Javadoc on Test Methods
 
 All test methods must have Javadoc comments.

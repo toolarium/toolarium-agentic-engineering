@@ -1,6 +1,6 @@
 ---
 name: toolarium-java-coding-standards
-description: Java coding standards of toolarium projects (checkstyle of common-gradle-build): debug-log guards, no throwable on warn/error, private attributes, declaration order, Javadoc, DTO equals/hashCode/toString, no ternary operators, no duplicate string literals. Use when writing, changing or reviewing Java code.
+description: Java coding standards of toolarium projects (checkstyle of common-gradle-build): debug-log guards, no throwable on warn/error, private attributes, declaration order, Javadoc, null handling of public methods, DTO equals/hashCode/toString, no ternary operators, no duplicate string literals. Use when writing, changing or reviewing Java code.
 ---
 
 # Java Coding Standards
@@ -80,6 +80,7 @@ public class AuthorizationService {
      * @param identity the security identity containing JWT claims
      * @param config the authorization configuration
      * @return true if authorized, false otherwise
+     * @throws IllegalArgumentException if the identity or the configuration is null
      */
     public boolean isAuthorized(SecurityIdentity identity, AuthorizationConfig config) {
         // ...
@@ -104,6 +105,7 @@ public V get(K key) {
  *
  * @param key the cache key, must not be null
  * @return the cached value, or null if not present or expired
+ * @throws IllegalArgumentException if the key is null
  * @see ICache#get(Object)
  */
 @Override
@@ -111,6 +113,40 @@ public V get(K key) {
     // ...
 }
 ```
+
+## Null Handling
+
+- A public method rejects an invalid `null` parameter with an `IllegalArgumentException` and a clear message (e.g. `Invalid date: null`), and documents it with `@throws`.
+- Never let a public method throw a `NullPointerException`. Documenting it in the Javadoc is not a solution. This also excludes `Objects.requireNonNull` for parameters of public methods.
+- Do not return `null` for an invalid `null` parameter. Returning `null` for another documented reason, e.g. "not found", is allowed.
+- `null` is only allowed if the Javadoc defines its meaning, e.g. `null` for the default separator or to start now.
+- Different handling is fine if it is clearly documented: the Javadoc of the method, class or package says what happens for `null`, e.g. "returns null if the text is null" or "returns false for null". Such a `null` is a valid input, not an invalid one. Only a `NullPointerException` stays wrong, even if documented.
+
+```java
+/**
+ * Formats the date.
+ *
+ * @param date the date to format
+ * @param separator the separator, or null for the default separator
+ * @return the formatted date
+ * @throws IllegalArgumentException if the date is null
+ */
+public String format(LocalDate date, String separator) {
+    if (date == null) {
+        throw new IllegalArgumentException("Invalid date: null");
+    }
+
+    String dateSeparator = separator;
+    if (dateSeparator == null) {
+        dateSeparator = DEFAULT_SEPARATOR;
+    }
+    // ...
+}
+```
+
+Exceptions:
+- **Inherited contracts take precedence**: if the overridden method or interface defines the behaviour for `null`, keep it, e.g. `equals(null)` returns `false` and `compareTo(null)` throws a `NullPointerException`.
+- **REST endpoints** validate request values with Bean Validation, so that a missing value results in status 400: `@NotNull` for a required value, `@NotNull @Valid` for a required request body (`@Valid` alone accepts `null`). An unhandled `IllegalArgumentException` would normally result in status 500.
 
 ## DTO and Data Holder Classes
 

@@ -29,6 +29,13 @@ the official documentation of each version; check a point against the versions o
   serialization.
 - Collections: equality rules of sorted, identity and wrapped maps and sets; changes to a returned or passed collection.
 - `==` on boxed values or strings; `switch` without a default; `Optional` or `null` returned against the contract.
+- Null handling of public methods against `toolarium-java-coding-standards` (with its exceptions): a
+  `NullPointerException` for a `null` parameter, also a documented one; `null` returned for a `null` parameter, or
+  `null` accepted in another way, without this being documented. Different handling that the Javadoc of the method, class
+  or package clearly describes, and that the code follows, is no finding. Group them into one finding per class or package with all
+  locations, severity low; report a case on its own and higher only if `null` causes real damage, e.g. a silently wrong
+  result or deleted data. For the public API of a library, add "(fix changes behaviour for callers)" to the title,
+  because callers may catch the `NullPointerException` or rely on the returned `null`.
 - Implicit default time zone, locale or charset.
 
 **Quarkus**

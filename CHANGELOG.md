@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.9] - 2026-12-28
+### Added
+- The Java coding standards define null handling: public methods reject an invalid `null` parameter with an
+  `IllegalArgumentException` instead of a `NullPointerException` or a returned `null`, and `null` is only allowed if the
+  Javadoc defines its meaning. Different handling is fine if it is clearly documented. The Java testing standards ask for tests of both cases.
+
+### Changed
+- `/toolarium-deep-review` checks the null handling of public methods in Java projects. Existing projects can get
+  additional findings, mostly low ones.
+
 ## [0.6.8] - 2026-12-27
 ### Added
 - `/toolarium-deep-review` also reports the result of Javadoc and checkstyle, builds the container image if the project has
