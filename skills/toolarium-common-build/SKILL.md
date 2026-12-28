@@ -1,6 +1,6 @@
 ---
 name: toolarium-common-build
-description: Build, compile and test a project with the toolarium common-build (cb) — full build, compile check only, all tests, a single test class or method. Use whenever a project has to be built, compiled or tested.
+description: Build, compile and test a project with the toolarium common-build (cb) — full build, compile check only, all unit tests, a single test class or method, integration tests. Use whenever a project has to be built, compiled or tested.
 ---
 
 # Common Build
@@ -15,16 +15,32 @@ Gradle, Maven and Ant. Use `cb` when it is available; `./gradlew` only as fallba
 | Full build: compilation, Javadoc, checkstyle, all tests, coverage report | `cb` |
 | Full build without a step, e.g. because it fails | `cb -x javadoc`, `cb -x checkstyleMain -x checkstyleTest` |
 | Compile check only (fast: skips tests, javadoc, reports, checkstyle) | `cb -x test -x javadoc -x htmlDependencyReport -x checkstyleMain -x checkstyleTest` |
-| All tests | `cb test` |
+| All unit tests | `cb test` |
 | One test class | `cb test --tests "UnitTest"` |
 | One test method | `cb test --tests "UnitTest.testMethod"` |
+| Only the integration tests, if `src/integration/java` exists | `cb integration`, one class with `--tests "ExternalTest"` |
 | Build the container image locally | `cb dockerBuild`, or `CB_BUILD_ALWAYS_DOCKER_IMAGE=true` so that `cb` builds it |
 | Vulnerability scan (Trivy) of dependencies and image | `CB_VULNERABILITY_SCANNER_ENABLED=true`, then `cb` |
 
 Set the variables in the environment before the agent starts.
 
-Results: tests in `build/reports/junit/`, coverage in `build/reports/testcoverage/` (written after every test run),
-checkstyle in `build/reports/checkstyle/`.
+Results: unit tests in `build/reports/junit/`, integration tests in `build/reports/junit-integration/`, coverage in
+`build/reports/testcoverage/` (written after every test run), checkstyle in `build/reports/checkstyle/`.
+
+## Integration tests
+
+Only for projects with the folder `src/integration/java` (common-gradle-build 1.8.0 or newer):
+
+- `cb` compiles the integration tests and runs checkstyle on them. It runs them only if the user has set
+  `CB_INTEGRATION_ENABLED=true`; with `false` they never run, also not with `cb integration`.
+- To leave them out, append ` -x integration` to `cb`; if checkstyle is left out too, append
+  ` -x integration -x checkstyleIntegration`. The compile check is then
+  `cb -x test -x javadoc -x htmlDependencyReport -x checkstyleMain -x checkstyleTest -x integration -x checkstyleIntegration`;
+  it still compiles the integration tests.
+- **Without the folder, never use `integration` or `checkstyleIntegration`**: `cb integration` would create the folder, and
+  `-x` with an unknown task fails. The only exception: the user asks for help to create integration tests.
+- If `-x integration` fails because the task is unknown, the project uses an older common-gradle-build: leave it out.
+- When to run them and how to write them: `toolarium-java-testing`.
 
 ## Rules
 

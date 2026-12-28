@@ -9,8 +9,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 - The Java coding standards define null handling: public methods reject an invalid `null` parameter with an
   `IllegalArgumentException` instead of a `NullPointerException` or a returned `null`, and `null` is only allowed if the
   Javadoc defines its meaning. Different handling is fine if it is clearly documented. The Java testing standards ask for tests of both cases.
+- Support for integration tests in `src/integration` (common-gradle-build 1.8.0 or newer): Claude knows how to write them and
+  runs `cb integration` after a change they cover, but never in projects without this folder.
+- In projects with integration tests, the compile check and the build run without a permission prompt also with
+  `-x integration`; `cb integration` itself is still asked.
 
 ### Changed
+- `/toolarium-deep-review` reads the integration tests in `src/integration`, but never runs them unless the user asks for it.
 - `/toolarium-deep-review` checks the null handling of public methods in Java projects. Existing projects can get
   additional findings, mostly low ones.
 

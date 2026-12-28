@@ -97,7 +97,7 @@ A subagent knows only its brief. Give each one:
 - for the runtime subagent: the [runtime rules](#runtime-rules), copied as well, and that they replace the rule to read
   every production file;
 - for the tests subagent: the [test rules](#test-rules) with the [build results](#build-results), copied as well, whether
-  security is selected, and that the rule to read every production file does not apply: it reads the tests completely and
+  security is selected, whether the user asked to run the integration tests (only if they did so explicitly), and that the rule to read every production file does not apply: it reads the tests completely and
   production code only where it needs it to judge them.
 
 If security is selected without tests, no build runs: list the vulnerability scan under "Not checked" in the report.
@@ -179,7 +179,9 @@ need Docker or a database. Then stop. Without a clear yes, write nothing. After 
    computer, or reach a real external system; say so and leave it at the description.
 4. Run only the new tests, by the [test rules](#test-rules), with a single command: `cb test --tests "<class>"`, without cb
    `./gradlew test --tests "<class>"` or the command of the project's build tool; for integration tests the task or option
-   the project defines for them. The user may have to approve it. If there is no such command, report "not run".
+   the project defines for them. The user may have to approve it. If there is no such command, report "not run". Run new
+   integration tests, also those of a project's own solution, only if the user also asked to run them (in
+   `src/integration`: `cb integration --tests "<class>"`); say this in the question at the end of the chat answer.
 5. Tell the user for each finding: the test **fails for the reason in the finding** (reproduced), passes (not reproduced:
    the finding is wrong or the test does not reach it; say which is more likely and why), or was not run. A compile error
    or another failure proves nothing: correct the test first. For a race, say how often it was run.
@@ -227,13 +229,24 @@ need Docker or a database. Then stop. Without a clear yes, write nothing. After 
   tests that would reach real external systems; report them as not checked. Containers started by the tests
   themselves (Dev Services, Testcontainers) are fine.
 - **Never release**: no `release` task or any other release task, in no form.
+- **Never run integration tests**, also not indirectly: the user may have set `CB_INTEGRATION_ENABLED=true`. If the folder
+  `src/integration/java` exists, append ` -x integration` to every build command below (`cb`, `cb dockerBuild`,
+  `./gradlew build`), also to the forms called exact; if checkstyle is left out too, append
+  ` -x integration -x checkstyleIntegration`. Without the folder, or if the build does not know the task, append nothing.
+  The build still compiles them and runs checkstyle on them. Only if the brief says that the user asked to run them, and
+  the folder exists: build as above, then run `cb integration` once.
+- **Read the integration tests** in `src/integration` like the other tests: they count when you judge what is covered, and
+  coverage numbers without them are too low, so say so. Report them as "not run", with existing results and their date if
+  there are any. Tests with containers in `src/test` are fine, the project decides that.
 - Build in the repository itself, never in a copy. With cb, run plain **`cb`**: the normal build of
   the developers, with compilation, Javadoc, checkstyle of source and tests, tests and coverage report. No `cb build`, no
-  separate `cb test` or `cb jacocoTestReport` before or after it. Only if its tests would reach real external systems,
+  separate `cb test` or `cb jacocoTestReport` before or after it (integration tests: see above). Only if its tests would reach real external systems,
   leave the build out and say so. Give the command the longest timeout (10 minutes).
 - If Javadoc or checkstyle fails and stops the build, report that as a finding and run `cb` once more without the failed
   step, in exactly one of these forms: `cb -x javadoc`, `cb -x checkstyleMain -x checkstyleTest` or
-  `cb -x javadoc -x checkstyleMain -x checkstyleTest`.
+  `cb -x javadoc -x checkstyleMain -x checkstyleTest`; with `src/integration/java`: `cb -x javadoc -x integration`,
+  `cb -x checkstyleMain -x checkstyleTest -x integration -x checkstyleIntegration` or
+  `cb -x javadoc -x checkstyleMain -x checkstyleTest -x integration -x checkstyleIntegration`.
 - **Quarkus services** are built the same way. The build raises an outdated Quarkus version or migrates the service
   (`gradle.properties`, sources, `quarkus-migration.md`) and then stops for a restart. In this case don't start it again and
   revert nothing: return the changed files and say that the user should review them first; tests, image and scan are
@@ -267,9 +280,10 @@ Folders of common-gradle-build; other builds use their own (e.g. `build/test-res
 
 | Result | Folder |
 |---|---|
-| Tests | `build/reports/junit/` |
-| Coverage | `build/reports/testcoverage/` (`jacocoTestReport.xml`) |
-| Checkstyle | `build/reports/checkstyle/` (`main.html`, `test.html`) |
+| Unit tests | `build/reports/junit/` |
+| Integration tests | `build/reports/junit-integration/`, only if they were run |
+| Coverage | `build/reports/testcoverage/` (`jacocoTestReport.xml`), with the integration tests if they were run |
+| Checkstyle | `build/reports/checkstyle/` (`main.html`, `test.html`, `integration.html`) |
 | Vulnerabilities | none, only in the output of the build |
 
 ## Severity

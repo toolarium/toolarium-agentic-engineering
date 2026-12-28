@@ -12,7 +12,8 @@
 
 - Build: `<build command>` <!-- e.g. cb build (toolarium common-build) or ./gradlew build -->
 - Compile check (fast, skips tests and reports): `<compile command>`
-  <!-- e.g. cb -x test -x javadoc -x htmlDependencyReport -x checkstyleMain -x checkstyleTest -->
+  <!-- e.g. cb -x test -x javadoc -x htmlDependencyReport -x checkstyleMain -x checkstyleTest
+       with src/integration/java also: -x integration -x checkstyleIntegration -->
 - All tests: `<test command>` · One test: `<single test command>`
 - Lint one file: `<lint command> <file>`
 

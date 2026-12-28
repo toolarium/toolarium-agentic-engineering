@@ -61,7 +61,11 @@ Before you report a task as finished:
   prompt each time and the environment is lost after the command. If a command needs the cb environment and it is
   missing, ask the user to run `source cb --setenv` (Windows command prompt: `cb --setenv`) and restart the agent
   from that shell.
-- Compile check only: `cb -x test -x javadoc -x htmlDependencyReport -x checkstyleMain -x checkstyleTest`.
+- Compile check only: `cb -x test -x javadoc -x htmlDependencyReport -x checkstyleMain -x checkstyleTest`; if the
+  folder `src/integration/java` exists, append ` -x integration -x checkstyleIntegration` (not if the build does not know
+  these tasks: common-gradle-build before 1.8.0).
+- Integration tests (`cb integration`): never run them if `src/integration/java` does not exist, because the task would
+  create it; only when the user asks for help to create integration tests.
 - Scripts are Bash (`.sh`), no Python or Node, POSIX tools only; they must run in Git Bash on Windows.
 - Guidelines are available as skills (`toolarium-*` and the organization's); the project's relevant skills are
   listed at session start — load a skill as soon as the task touches its topic.

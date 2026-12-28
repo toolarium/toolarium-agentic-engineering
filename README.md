@@ -160,6 +160,9 @@ in every build, an outdated Quarkus version is raised or migrated; the review th
 you start Claude if you want them: `CB_VULNERABILITY_SCANNER_ENABLED=true` (scan with Trivy, which must be installed) and
 `CB_DISABLE_GIT_CLEANUP=true` (the build leaves the Git index and `.gitignore` unchanged).
 
+The review reads the integration tests in `src/integration` but never runs them, also not with
+`CB_INTEGRATION_ENABLED=true`, unless you ask for it when you start the review.
+
 ### Data privacy
 
 Protected words (e.g. customer names) are replaced by tokens before Claude sees them, and restored before a tool

@@ -18,6 +18,7 @@
       "Bash(git ls-files *)",
       "Bash(mkdir *)",
       "Bash(cb -x test -x javadoc -x htmlDependencyReport -x checkstyleMain -x checkstyleTest)",
+      "Bash(cb -x test -x javadoc -x htmlDependencyReport -x checkstyleMain -x checkstyleTest -x integration -x checkstyleIntegration)",
       "Bash(cb test -q)",
       "Bash(cb test -q --tests *)",
       "Bash(cb build)",
