@@ -61,7 +61,7 @@ A lean instruction file section:
 
 ```markdown
 ## Commands
-- Build: `./gradlew build` · Test: `./gradlew test` · Single test: `./gradlew test --tests <Class>`
+- Build: `cb` · Test: `cb test` · Single test: `cb test --tests <Class>`
 
 ## Conventions
 - Scripts follow docs/conventions/bash-scripts.md.

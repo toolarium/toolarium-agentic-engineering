@@ -85,7 +85,7 @@ test_fresh_install() {
 	assert "git stash denied, not asked" "awk '/\"deny\": \\[/ { d = 1 } d && /Bash\\(git stash/ { f = 1 } END { exit !f }' '$c/settings.json' && [ \$(count '$c/settings.json' '\"Bash(git stash *)\"') -eq 1 ]"
 	assert "allow rules installed, without sed and awk" "awk '/\"allow\": \\[/ { a = 1 } a && /\\]/ { a = 0 } a && /Bash\\((mkdir|git ls-files) \\*\\)/ { n++ } END { exit n != 2 }' '$c/settings.json' && ! grep -q 'Bash(sed\|Bash(awk' '$c/settings.json'"
 	assert "cd and temp work folder allowed" "awk '/\"allow\": \\[/ { a = 1 } a && /\\]/ { a = 0 } a && /Bash\\(cd \\*\\)|(Read|Edit)\\(.*\\/toolarium-agentic-engineering\\/\\*\\*\\)/ { n++ } END { exit n != 7 }' '$c/settings.json'"
-	assert "build, tests and installed skills allowed" "awk '/\"allow\": \\[/ { a = 1 } a && /\\]/ { a = 0 } a && /\"(Bash\\(cb (build|test|test -q|jacocoTestReport)\\)|Read\\(~\\/\\.claude\\/skills\\/\\*\\*\\))\"/ { n++ } END { exit n != 5 }' '$c/settings.json'"
+	assert "build, tests and installed skills allowed" "awk '/\"allow\": \\[/ { a = 1 } a && /\\]/ { a = 0 } a && /\"(Bash\\(cb (build|test|jacocoTestReport)\\)|Read\\(~\\/\\.claude\\/skills\\/\\*\\*\\))\"/ { n++ } END { exit n != 4 }' '$c/settings.json' && ! grep -q '(cb test -q' '$c/settings.json'"
 	assert "no build rule with a wildcard" "! awk '/\"allow\": \\[/ { a = 1 } a && /\\]/ { a = 0 } a' '$c/settings.json' | grep -Eq '\"(Bash|PowerShell)\\((cb|\\./gradlew)[^\"]*\\*'"
 	assert "plain cb and local image build allowed, also without failed steps" "awk '/\"allow\": \\[/ { a = 1 } a && /\\]/ { a = 0 } a' '$c/settings.json' | grep -Ec '\"(Bash|PowerShell)\\(cb( dockerBuild)?( -x javadoc)?( -x checkstyleMain -x checkstyleTest)?\\)\"' | grep -qx 16"
 	assert "build without integration tests allowed, cb integration not" "awk '/\"allow\": \\[/ { a = 1 } a && /\\]/ { a = 0 } a' '$c/settings.json' | grep -Ec '\"(Bash|PowerShell)\\(cb( dockerBuild| -x test -x javadoc -x htmlDependencyReport)?( -x javadoc)?( -x checkstyleMain -x checkstyleTest)? -x integration( -x checkstyleIntegration)?\\)\"' | grep -qx 18 && ! grep -q '(cb integration' '$c/settings.json'"
@@ -98,7 +98,9 @@ test_fresh_install() {
 	else
 		assert "credential hook registered" "grep -q 'home-a/templates/claude-code/hooks/block-credential-access.sh' '$c/settings.json'"
 		assert "git-write hook registered" "[ \$(count '$c/settings.json' 'home-a/templates/claude-code/hooks/block-git-write.sh') -eq 1 ]"
+		assert "gradle hook registered" "[ \$(count '$c/settings.json' 'home-a/templates/claude-code/hooks/block-gradle.sh') -eq 1 ]"
 		assert "temp-script hook registered" "[ \$(count '$c/settings.json' 'home-a/templates/claude-code/hooks/check-temp-script.sh') -eq 1 ]"
+		assert "project-boundary hook registered for 3 events, blocking on failure" "[ \$(count '$c/settings.json' 'home-a/templates/claude-code/hooks/check-project-boundary.sh') -eq 3 ] && grep -q '\"PostToolUseFailure\"' '$c/settings.json' && [ \$(count '$c/settings.json' '\"onFailure\": \"block\"') -eq 1 ]"
 		assert "data-privacy hooks registered" "grep -q 'hooks/data-privacy-pre-tool-use.sh' '$c/settings.json' && grep -q 'hooks/data-privacy-post-tool-use.sh' '$c/settings.json'"
 	fi
 	assert "CLAUDE.md imports the rules" "grep -q '^@.*home-a/user-setup/rules.md' '$c/CLAUDE.md'"
@@ -222,6 +224,7 @@ test_skills() {
 	runSetup "$homeA" "$c" > /dev/null
 	assert "base skill installed" "[ -f '$c/skills/toolarium-common-build/SKILL.md' ]"
 	assert "skill with a supporting file installed completely" "[ -f '$c/skills/toolarium-deep-review/SKILL.md' ] && [ -f '$c/skills/toolarium-deep-review/checklists.md' ]"
+	assert "fix skill installed" "[ -f '$c/skills/toolarium-fix/SKILL.md' ]"
 	assert "user's own skill untouched" "grep -q mine '$c/skills/my-own-skill/SKILL.md'"
 	assert "skills manifest written" "grep -qx 'toolarium-common-build' '$c/toolarium-agentic-engineering.skills'"
 	out=$(runSetup "$homeA" "$c")
@@ -245,10 +248,11 @@ test_agents() {
 	printf -- '---\nname: my-agent\n---\nmine\n' > "$c/agents/my-agent.md"
 	runSetup "$homeA" "$c" > /dev/null
 	assert "reviewer agent installed" "cmp -s '$SRC_ROOT/user-setup/agents/reviewer.md' '$c/agents/reviewer.md'"
+	assert "fixer agent installed, without a shell" "cmp -s '$SRC_ROOT/user-setup/agents/fixer.md' '$c/agents/fixer.md' && tr -d '\r' < '$c/agents/fixer.md' | grep -qx 'tools: Read, Glob, Grep, Edit, Write'"
 	assert "user's own agent untouched" "grep -q mine '$c/agents/my-agent.md'"
 	assert "agents manifest written" "grep -qx 'reviewer.md' '$c/toolarium-agentic-engineering.agents'"
 	out=$(runSetup "$homeA" "$c")
-	assert "second run: agents unchanged" "printf '%s' \"\$out\" | grep -q 'Agents in .*0 installed or updated, 1 unchanged'"
+	assert "second run: agents unchanged" "printf '%s' \"\$out\" | grep -q 'Agents in .*0 installed or updated, 2 unchanged'"
 	printf 'changed\n' >> "$c/agents/reviewer.md"
 	runSetup "$homeA" "$c" > /dev/null
 	assert "changed managed agent updated" "cmp -s '$SRC_ROOT/user-setup/agents/reviewer.md' '$c/agents/reviewer.md'"
@@ -261,6 +265,14 @@ test_agents() {
 	assert "--reviewer-model inherit restores the default" "cmp -s '$SRC_ROOT/user-setup/agents/reviewer.md' '$c/agents/reviewer.md'"
 	runSetup "$homeA" "$c" --reviewer-model 'bad;model' > /dev/null 2> "$TMPDIR/err13"
 	assert "invalid model rejected" "[ $? -eq 1 ] && grep -q 'Invalid reviewer model' '$TMPDIR/err13'"
+	runSetup "$homeA" "$c" --fixer-model haiku > /dev/null
+	assert "--fixer-model sets only the fixer's model and is recorded" "tr -d '\r' < '$c/agents/fixer.md' | grep -qx 'model: haiku' && cmp -s '$SRC_ROOT/user-setup/agents/reviewer.md' '$c/agents/reviewer.md' && tr -d '\r' < '$c/toolarium-agentic-engineering.properties' | grep -qx 'fixerModel=haiku'"
+	runSetup "$homeA" "$c" --reviewer-model sonnet > /dev/null
+	assert "both models kept independently" "tr -d '\r' < '$c/agents/fixer.md' | grep -qx 'model: haiku' && tr -d '\r' < '$c/agents/reviewer.md' | grep -qx 'model: sonnet'"
+	runSetup "$homeA" "$c" --fixer-model inherit > /dev/null
+	assert "--fixer-model inherit restores the default" "cmp -s '$SRC_ROOT/user-setup/agents/fixer.md' '$c/agents/fixer.md'"
+	runSetup "$homeA" "$c" --fixer-model 'bad;model' > /dev/null 2> "$TMPDIR/err13"
+	assert "invalid fixer model rejected" "[ $? -eq 1 ] && grep -q 'Invalid fixer model' '$TMPDIR/err13'"
 
 	c2="$TMPDIR/claude14"
 	mkdir -p "$c2/agents"

@@ -32,6 +32,9 @@ jobs:
       - name: agentic-hooks-test
         run: test/bin/agentic-hooks-test
 
+      - name: agentic-boundary-hook-test
+        run: test/bin/agentic-boundary-hook-test
+
       - name: agentic-evals-test
         run: test/bin/agentic-evals-test
 
@@ -54,6 +57,9 @@ jobs:
   #
   #     - name: agentic-hooks-test
   #       run: test/bin/agentic-hooks-test
+  #
+  #     - name: agentic-boundary-hook-test
+  #       run: test/bin/agentic-boundary-hook-test
   #
   #     - name: agentic-evals-test
   #       run: test/bin/agentic-evals-test
@@ -81,6 +87,10 @@ jobs:
       - name: agentic-hooks-test
         shell: bash
         run: bash test/bin/agentic-hooks-test
+
+      - name: agentic-boundary-hook-test
+        shell: bash
+        run: bash test/bin/agentic-boundary-hook-test
 
       - name: agentic-evals-test
         shell: bash

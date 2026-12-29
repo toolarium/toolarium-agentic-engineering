@@ -52,6 +52,7 @@ focused on decisions while subagents absorb the noise of searching, reading and 
 |---|---|
 | **Researcher** | Read-only exploration; returns a condensed answer with file references |
 | **Reviewer** | Independent review of a change with restricted tools; returns findings ([reviewer](../../user-setup/agents/reviewer.md), installed by the toolarium setup) |
+| **Fixer** | Writes tests and fixes from a brief without a shell; the main agent builds and verifies ([fixer](../../user-setup/agents/fixer.md), installed by the toolarium setup) |
 | **Fan-out** | One task split into independent parts handled in parallel; results merged by the main agent |
 | **Orchestrator–worker** | Main agent plans and delegates implementation units, then integrates and verifies |
 

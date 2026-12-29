@@ -14,8 +14,8 @@
 # Claude Code Stop hook template: runs the test suite before Claude may finish
 # and feeds failures back so Claude fixes them.
 # Implements docs/practices/plan-implement-verify.md and fast-precise-feedback.md.
-# - TEST_COMMAND: the test command (default: cb test -q if the toolarium
-#   common-build wrapper cb is available, otherwise ./gradlew test -q)
+# - TEST_COMMAND: the test command (default: cb test, the toolarium
+#   common-build wrapper); without it and without cb, the user is only warned
 # - skipped when the working tree has no changes (e.g. a pure question turn)
 # - blocks once; if tests still fail on the forced continuation
 #   (stop_hook_active=true), Claude may stop and the user is warned instead,
@@ -24,15 +24,6 @@
 
 
 outputLines=30
-
-
-#########################################################################
-# defaultTestCommand: prefers the common-build wrapper cb over gradlew
-#########################################################################
-defaultTestCommand() {
-	command -v cb >/dev/null 2>&1 && echo "cb test -q" && return
-	echo "./gradlew test -q"
-}
 
 
 #########################################################################
@@ -46,8 +37,7 @@ jsonEscape() {
 #########################################################################
 # main
 #########################################################################
-testCommand="$TEST_COMMAND"
-[ -z "$testCommand" ] && testCommand=$(defaultTestCommand)
+testCommand="${TEST_COMMAND:-cb test}"
 
 hookInput=$(cat)
 stopHookActive=false
@@ -55,6 +45,11 @@ printf '%s' "$hookInput" | grep -Eq '"stop_hook_active"[[:space:]]*:[[:space:]]*
 
 # nothing changed: nothing to verify
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 && [ -z "$(git status --porcelain 2>/dev/null)" ] && exit 0
+
+if [ -z "$TEST_COMMAND" ] && ! command -v cb >/dev/null 2>&1; then
+	echo '{"systemMessage": "Tests were not run: cb (toolarium common-build) is not available and TEST_COMMAND is not set."}'
+	exit 0
+fi
 
 testOutput=$(eval "$testCommand" 2>&1)
 testResult=$?

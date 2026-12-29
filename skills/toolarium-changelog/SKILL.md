@@ -65,7 +65,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### File
 
 - **Header**: the first line is `# <project name>`, exactly the root project name. The text below it is the default `changelogDescription` of common-gradle-build, which the build writes; do not change it, not even a character.
-- **Order**: newest version first. An optional `## [Unreleased]` entry may only be at the top.
+- **Order**: newest version first.
+- **Never `## [Unreleased]`**, although the parser accepts it: every entry belongs to a version, the one in the `VERSION` file of the current branch. Read `VERSION` before you write an entry; both files always go together.
 - **Current version**: the newest released entry is the version of the `VERSION` file (`major.minor.revision`). No entry may be newer, and each version appears once. Add your entries to the entry of the current version; create it with today's date if it is missing.
 - **Headings**: only `##` for a version and `###` for a section. No other heading levels (no `####`), no code blocks (a line starting with `#` inside one breaks the parsing), no link reference definitions (`[1.2.0]: https://…`) at the end of the file.
 

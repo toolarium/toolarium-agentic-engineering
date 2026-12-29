@@ -40,8 +40,9 @@ Before you report a task as finished:
 - Never commit, push or stash with git, also not through scripts, aliases, build tasks or other tools; propose a commit message, the user commits. Also when the user asks for a commit message, or allows a commit as an exception, the user is the only author: no `Co-Authored-By` or other agent attribution in commits and pull requests.
 - Never read or write credentials: SSH/GPG keys, cloud and CLI tokens, registry credentials, OS credential stores,
   `.env` files, private keys.
-- Ask before reading anything outside the current project, except the installed skills in `~/.claude/skills`
-  and your own temp work folder (next rule).
+- Ask before reading anything outside the current project, except the installed skills in `~/.claude/skills`,
+  your own memory of the current project, the saved tool results of the current session, and your own temp work folder
+  (next rule).
 - Temporary files and scripts go only into `/tmp/toolarium-agentic-engineering/<project>/` (Windows file tools:
   `%TEMP%\toolarium-agentic-engineering\<project>\`), never elsewhere in the temp folder. Run a script there with
   `bash <script>` as a single command. Never use a script to do something that is denied or must be asked.
@@ -54,13 +55,23 @@ Before you report a task as finished:
 ## toolarium conventions
 
 - Build with plain `cb` (compile, Javadoc, checkstyle, tests, coverage; no `cb build`), only the tests with
-  `cb test -q`; use `./gradlew` only as fallback.
+  `cb test` (no `-q`: cb is quiet by default). Use `cb` instead of `gradlew` or `gradle`, always: they lack the
+  setup cb provides. Plain `cb` does everything; to do less, exclude steps with `-x` (compile check: see below). If `cb` is
+  not available, ask the user to set it up.
+- Only if `CB_REMOTE_ENABLED` is `true` and `CB_REMOTE_HOST` is set (check once per session with
+  `printenv CB_REMOTE_ENABLED CB_REMOTE_HOST`), build and test with `cb-remote --worktree <same parameters>` instead of
+  `cb`: the build then runs on the user's remote computer (`toolarium-common-build`). Never set these variables or choose
+  a computer yourself.
+- The `apply from` of the common-gradle-build in `build.gradle` is not pinned to a version, by design: the installation
+  defines the version. Never pin it and never report it in a review.
 - Never release: no `release` task or any other release task of `cb` or Gradle, also not through scripts or other
   tools. Only the user releases.
-- Call `cb <task>` directly; never `source` it (no `source cb --setenv`, no `. cb --setenv`): it causes a permission
-  prompt each time and the environment is lost after the command. If a command needs the cb environment and it is
-  missing, ask the user to run `source cb --setenv` (Windows command prompt: `cb --setenv`) and restart the agent
-  from that shell.
+- Call `cb <task>` directly: `cb` sets up its own environment, so compiling, testing and building need no `cb --setenv`.
+  Only a direct call of `java`, `node`, `trivy` or another tool installed by cb needs it. Never `source` it yourself, only
+  a script of an installed skill may do it, as in `toolarium-java-decompiler` (no
+  `source cb --setenv`, no `. cb --setenv`): it causes a permission prompt each time and the environment is lost after
+  the command. If such a tool is missing, ask the user to run `source cb --setenv` (Windows command prompt:
+  `cb --setenv`) and restart the agent from that shell.
 - Compile check only: `cb -x test -x javadoc -x htmlDependencyReport -x checkstyleMain -x checkstyleTest`; if the
   folder `src/integration/java` exists, append ` -x integration -x checkstyleIntegration` (not if the build does not know
   these tasks: common-gradle-build before 1.8.0).

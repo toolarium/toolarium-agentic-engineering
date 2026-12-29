@@ -4,6 +4,34 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.10] - 2026-12-30
+### Added
+- New skill `toolarium-fix` (draft): fixes findings of a deep review report, selected by number or severity, e.g.
+  `/toolarium-fix 1,3,5-8`. After one approval it writes tests, fixes the code with parallel subagents, runs the full
+  build (all tests pass, no warnings) and has every fix reviewed. It asks again only if something that works correctly today
+  would change. The progress is kept in `docs/review/<report>-fix.md`.
+- New subagent `fixer`, installed by the setup and used by `/toolarium-fix`: it can read and edit files, but has no shell.
+  Its model is set with `--fixer-model` (default `inherit`) and kept for later runs.
+- Claude asks before it accesses another project: once per session for reading, and once more for changes and shell
+  commands. Paths in no Git repository are asked every time, except Claude's own memory of the project and saved tool
+  results of the session. This can't be switched off with `hooks=off`.
+- Chained shell commands, redirects to files (also with `tee`) and shell commands that read files (e.g. `cat`, `grep`, `ls`, `cut`, `sort`) are denied.
+- New skill `toolarium-java-decompiler`: Claude can read the code of a Java library without source code, with the
+  toolarium-java-decompiler from Maven Central (needs Java 21). The checksums of the downloaded files are checked.
+- Claude builds and tests on a remote Linux computer with `cb-remote`, only if `CB_REMOTE_ENABLED=true` (default
+  `false`) and `CB_REMOTE_HOST` are set. It needs a common-build version with `cb-remote`.
+
+### Changed
+- `/toolarium-deep-review` names the command that fixes its findings at the end.
+- Claude runs the tests with `cb test` instead of `cb test -q`, because cb is quiet by default. `cb test -q` is now asked.
+- Claude always builds with `cb`: running `gradlew` or `gradle` is now denied, also in scripts of the temp work folder. Without
+  `cb`, it asks the user to set it up. Projects that are not built with `cb` can opt out with `hooks=off`, which also
+  switches off the other hooks that can be opted out.
+- Claude asks for `cb --setenv` only for direct calls of tools such as `java`, `node` or `trivy`, not for `cb` itself.
+- Reviews no longer report that the common-gradle-build in `build.gradle` is not pinned to a version: this is by design.
+- Changelog entries always go to the version in the `VERSION` file, never to `[Unreleased]`.
+- The hook template `stop-require-tests.sh` only warns if neither `cb` nor `TEST_COMMAND` is available.
+
 ## [0.6.9] - 2026-12-28
 ### Added
 - The Java coding standards define null handling: public methods reject an invalid `null` parameter with an

@@ -6,7 +6,21 @@ description: Build, compile and test a project with the toolarium common-build (
 # Common Build
 
 Projects use the [toolarium common-build](https://github.com/toolarium/common-build) (`cb`), a wrapper around
-Gradle, Maven and Ant. Use `cb` when it is available; `./gradlew` only as fallback.
+Gradle, Maven and Ant. Always use `cb`, never `gradlew` or `gradle` directly: they lack the setup `cb` provides.
+If `cb` is not available, ask the user to set it up.
+
+`cb` sets up its own environment: no `cb --setenv` before it. Only a direct call of `java`, `node`, `trivy` or another tool
+installed by cb needs the environment; if the tool is missing, ask the user to run `source cb --setenv` (Windows command
+prompt: `cb --setenv`) and restart the agent from that shell.
+
+Plain `cb` does everything; to do less, exclude steps with `-x`:
+
+| Instead of | Use |
+|---|---|
+| `./gradlew build`, `./gradlew clean build` | `cb` |
+| `./gradlew compileJava`, `./gradlew classes`, `./gradlew testClasses` | `cb -x test -x javadoc -x htmlDependencyReport -x checkstyleMain -x checkstyleTest` (with `src/integration/java`: see [Integration tests](#integration-tests)) |
+| `./gradlew test` | `cb test` |
+| `./gradlew <task>` | `cb <task>` |
 
 ## Commands
 
@@ -26,6 +40,22 @@ Set the variables in the environment before the agent starts.
 
 Results: unit tests in `build/reports/junit/`, integration tests in `build/reports/junit-integration/`, coverage in
 `build/reports/testcoverage/` (written after every test run), checkstyle in `build/reports/checkstyle/`.
+
+## Remote build
+
+Only if `CB_REMOTE_ENABLED` is `true` and `CB_REMOTE_HOST` is set (check once per session with
+`printenv CB_REMOTE_ENABLED CB_REMOTE_HOST`), use `cb-remote --worktree` instead of `cb`, with the same parameters, e.g. `cb-remote --worktree test --tests "UnitTest"`. It runs `cb` on the user's remote Linux
+computer; output, exit code and the `build` folders are as after a local build.
+
+- **`--worktree` is needed**: without it only staged files are built, so your changes would be missing.
+- Never set `CB_REMOTE_ENABLED` or `CB_REMOTE_HOST`, pass `--host` or change anything on the remote computer yourself: the user decides where the code goes.
+- Use the local `cb` for `cb dockerBuild` (the image would stay on the remote computer).
+- `CB_INTEGRATION_ENABLED`, `CB_VULNERABILITY_SCANNER_ENABLED`, `CB_VULNERABILITY_SCANNER_ABORT`, `CB_BUILD_ALWAYS_DOCKER_IMAGE`, `ENV_NAME`, `BASE_URL` and `TESTCASE` are passed on if they are set locally, otherwise the values of
+  the remote computer apply. Other variables are not passed on.
+- Integration tests run on the remote computer: `localhost` is that computer, not the local one.
+- If the computer cannot be reached, or `cb` or `cb-remote` is missing, tell the user and use the local `cb`. A failed
+  build is no reason to repeat it locally.
+- The commit is empty in the build output: the git history is not copied.
 
 ## Integration tests
 

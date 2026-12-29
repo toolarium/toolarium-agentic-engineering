@@ -19,12 +19,9 @@
       "Bash(mkdir *)",
       "Bash(cb -x test -x javadoc -x htmlDependencyReport -x checkstyleMain -x checkstyleTest)",
       "Bash(cb -x test -x javadoc -x htmlDependencyReport -x checkstyleMain -x checkstyleTest -x integration -x checkstyleIntegration)",
-      "Bash(cb test -q)",
-      "Bash(cb test -q --tests *)",
+      "Bash(cb test)",
+      "Bash(cb test --tests *)",
       "Bash(cb build)",
-      "Bash(./gradlew test -q)",
-      "Bash(./gradlew test -q --tests *)",
-      "Bash(./gradlew build)",
       "Bash(npx eslint *)"
     ],
     "ask": [

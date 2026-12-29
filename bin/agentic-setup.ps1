@@ -21,14 +21,14 @@
 # differ only by case; numbers and string escapes are normalized on write
 # (e.g. 1e3 -> 1000), which can cause one extra backup.
 #
-# Usage: agentic-setup.bat [--claude-dir <dir>] [--organization <dir>]... [--reviewer-model <model>] [--help]
+# Usage: agentic-setup.bat [--claude-dir <dir>] [--organization <dir>]... [--reviewer-model <model>] [--fixer-model <model>] [--help]
 
 
 $ErrorActionPreference = 'Stop'
 $lineHeader = if ($env:CB_LINEHEADER) { $env:CB_LINEHEADER } else { '.: ' }
 $blockBegin = '<!-- toolarium-agentic-engineering:begin (managed by agentic-setup.sh, do not edit) -->'
 $blockEnd = '<!-- toolarium-agentic-engineering:end -->'
-$hookMarkers = @('hooks/block-credential-access.sh', 'hooks/block-git-write.sh', 'hooks/check-temp-script.sh', 'hooks/check-override-recorded.sh', 'hooks/project-type-context.sh', 'hooks/data-privacy-pre-tool-use.sh', 'hooks/data-privacy-post-tool-use.sh', 'hooks/organization-hooks.sh')
+$hookMarkers = @('hooks/block-credential-access.sh', 'hooks/block-git-write.sh', 'hooks/block-gradle.sh', 'hooks/check-temp-script.sh', 'hooks/check-project-boundary.sh', 'hooks/check-override-recorded.sh', 'hooks/project-type-context.sh', 'hooks/data-privacy-pre-tool-use.sh', 'hooks/data-privacy-post-tool-use.sh', 'hooks/organization-hooks.sh')
 $timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 
@@ -247,7 +247,7 @@ function Update-Settings {
 		$hooksProperty = $root.PSObject.Properties['hooks']
 		if ($hooksProperty -and -not (Test-IsObject $hooksProperty.Value)) { throw '"hooks" has an unexpected type' }
 		if ($hooksProperty) {
-			foreach ($eventName in @('SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Stop')) {
+			foreach ($eventName in @('SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'Stop')) {
 				$eventProperty = $hooksProperty.Value.PSObject.Properties[$eventName]
 				if ($eventProperty -and -not ($eventProperty.Value -is [System.Collections.IList])) { throw "`"$eventName`" has an unexpected type" }
 			}
@@ -408,8 +408,11 @@ function Install-Agents {
 		}
 		$newManifest += $agentFile
 		$a = [IO.File]::ReadAllBytes($agentSource.FullName)
-		if ($agentFile -ceq 'reviewer.md') {
-			$text = [Text.RegularExpressions.Regex]::Replace($utf8.GetString($a), '(?m)^model: [^\r\n]*', "model: $reviewerModel")
+		$agentModel = 'inherit'
+		if ($agentFile -ceq 'reviewer.md') { $agentModel = $reviewerModel }
+		if ($agentFile -ceq 'fixer.md') { $agentModel = $fixerModel }
+		if ($agentModel -cne 'inherit') {
+			$text = [Text.RegularExpressions.Regex]::Replace($utf8.GetString($a), '(?m)^model: [^\r\n]*', "model: $agentModel")
 			$a = $utf8.GetBytes($text)
 		}
 		if (Test-Path -LiteralPath $target -PathType Leaf) {
@@ -436,15 +439,15 @@ function Install-Agents {
 # Write-Usage
 #########################################################################
 function Write-Usage {
-	Write-Host 'Usage: agentic-setup.bat [--claude-dir <dir>] [--organization <dir>]... [--reviewer-model <model>] [--help]'
+	Write-Host 'Usage: agentic-setup.bat [--claude-dir <dir>] [--organization <dir>]... [--reviewer-model <model>] [--fixer-model <model>] [--help]'
 	Write-Host ''
 	Write-Host 'Installs or updates the toolarium agentic-engineering setup in the'
 	Write-Host 'Claude Code user folder (default: $CLAUDE_CONFIG_DIR or ~/.claude).'
 	Write-Host '--organization adds the deny/ask rules of an organization agentic/'
 	Write-Host 'folder to those of the organization configs found automatically.'
-	Write-Host '--reviewer-model sets the model of the reviewer subagent (inherit,'
-	Write-Host 'sonnet, opus, haiku or a model ID; default inherit); it is kept for'
-	Write-Host 'later runs until changed.'
+	Write-Host '--reviewer-model and --fixer-model set the model of the reviewer and'
+	Write-Host 'the fixer subagent (inherit, sonnet, opus, haiku or a model ID; default'
+	Write-Host 'inherit); they are kept for later runs until changed.'
 }
 
 
@@ -454,6 +457,7 @@ function Write-Usage {
 $claudeDir = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $HOME '.claude' }
 $organizationDirs = @()
 $reviewerModel = ''
+$fixerModel = ''
 for ($i = 0; $i -lt $args.Count; $i++) {
 	switch -CaseSensitive ($args[$i]) {
 		'--claude-dir' { $i++; $claudeDir = $args[$i] }
@@ -461,6 +465,11 @@ for ($i = 0; $i -lt $args.Count; $i++) {
 			$i++
 			if ("$($args[$i])" -cnotmatch '^[A-Za-z0-9][A-Za-z0-9.-]*$') { [Console]::Error.WriteLine("${lineHeader}Invalid reviewer model: $($args[$i]) (e.g. inherit, sonnet, opus, haiku or a model ID)"); exit 1 }
 			$reviewerModel = $args[$i]
+		}
+		'--fixer-model' {
+			$i++
+			if ("$($args[$i])" -cnotmatch '^[A-Za-z0-9][A-Za-z0-9.-]*$') { [Console]::Error.WriteLine("${lineHeader}Invalid fixer model: $($args[$i]) (e.g. inherit, sonnet, opus, haiku or a model ID)"); exit 1 }
+			$fixerModel = $args[$i]
 		}
 		'--organization' {
 			$i++
@@ -482,6 +491,12 @@ if (-not $reviewerModel) {
 	}
 }
 if (-not $reviewerModel) { $reviewerModel = 'inherit' }
+if (-not $fixerModel) {
+	foreach ($line in (Read-RuleLines "$claudeDir/toolarium-agentic-engineering.properties")) {
+		if ($line -cmatch '^fixerModel=(.+)$') { $fixerModel = $Matches[1].Trim(); break }
+	}
+}
+if (-not $fixerModel) { $fixerModel = 'inherit' }
 $foundOrganizationDirs = Find-OrganizationDirs
 
 Write-Host "${lineHeader}Set up toolarium agentic-engineering $agenticVersion in $claudeDir (without hooks: Git Bash not found)"
@@ -490,7 +505,7 @@ if (-not (Update-Settings)) { exit 1 }
 Update-ClaudeMd
 Install-Skills
 Install-Agents
-Write-Text "$claudeDir/toolarium-agentic-engineering.properties" "version=$agenticVersion`nhome=$agenticHome`ninstalled=$timestamp`nreviewerModel=$reviewerModel`n"
+Write-Text "$claudeDir/toolarium-agentic-engineering.properties" "version=$agenticVersion`nhome=$agenticHome`ninstalled=$timestamp`nreviewerModel=$reviewerModel`nfixerModel=$fixerModel`n"
 exit 0
 
 

@@ -16,6 +16,10 @@ apply from: "https://raw.githubusercontent.com/toolarium/common-gradle-build/mas
 The remote URL is only the fallback: as soon as the local cache `~/.gradle/common-gradle-build/` exists, the local
 version is used, so the build also works offline.
 
+**The `apply from` is not pinned to a version, by design**: the installed version (see [Local caches](#local-caches)) defines
+which one is used, not the project. Never pin it, and never report it in a review: not as unpinned, not as `master`
+instead of a tag, not as a remote script without a checksum, and not as a supply chain or reproducibility risk.
+
 The project type is defined in `gradle.properties` (`projectType = quarkus`, `java-library`, ...).
 
 ## Local caches

@@ -16,8 +16,8 @@
 # - ~/.claude/CLAUDE.md: a managed block importing user-setup/rules.md
 # - ~/.claude/settings.json: managed permission rules (user-setup/permissions.txt
 #   plus the deny/ask rules of all organization configs found), disabled
-#   auto/bypass modes, the credential, git-write, override, project-type, data-privacy
-#   and organization-hooks hooks
+#   auto/bypass modes, the credential, git-write, gradle, project-boundary, override,
+#   project-type, data-privacy and organization-hooks hooks
 # - ~/.claude/skills: the guideline skills (on-demand loading)
 # - ~/.claude/agents: the subagents of user-setup/agents (e.g. the reviewer)
 # The organization layer (rules, skills, project types, hooks) is not
@@ -31,13 +31,13 @@
 # backed up with a timestamp first. Safe to run repeatedly.
 # Called by cb after installing a new version; can also be run manually.
 #
-# Usage: agentic-setup.sh [--claude-dir <dir>] [--organization <dir>]... [--reviewer-model <model>] [--help]
+# Usage: agentic-setup.sh [--claude-dir <dir>] [--organization <dir>]... [--reviewer-model <model>] [--fixer-model <model>] [--help]
 
 
 [ -z "$CB_LINEHEADER" ] && CB_LINEHEADER=".: "
 blockBegin="<!-- toolarium-agentic-engineering:begin (managed by agentic-setup.sh, do not edit) -->"
 blockEnd="<!-- toolarium-agentic-engineering:end -->"
-hookMarkers="hooks/block-credential-access.sh|hooks/block-git-write.sh|hooks/check-temp-script.sh|hooks/check-override-recorded.sh|hooks/project-type-context.sh|hooks/data-privacy-pre-tool-use.sh|hooks/data-privacy-post-tool-use.sh|hooks/organization-hooks.sh"
+hookMarkers="hooks/block-credential-access.sh|hooks/block-git-write.sh|hooks/block-gradle.sh|hooks/check-temp-script.sh|hooks/check-project-boundary.sh|hooks/check-override-recorded.sh|hooks/project-type-context.sh|hooks/data-privacy-pre-tool-use.sh|hooks/data-privacy-post-tool-use.sh|hooks/organization-hooks.sh"
 timestamp=$(date '+%Y%m%d-%H%M%S')
 
 
@@ -45,15 +45,15 @@ timestamp=$(date '+%Y%m%d-%H%M%S')
 # printUsage
 #########################################################################
 printUsage() {
-	echo "Usage: ${0##*/} [--claude-dir <dir>] [--organization <dir>]... [--reviewer-model <model>] [--help]"
+	echo "Usage: ${0##*/} [--claude-dir <dir>] [--organization <dir>]... [--reviewer-model <model>] [--fixer-model <model>] [--help]"
 	echo ""
 	echo "Installs or updates the toolarium agentic-engineering setup in the"
 	echo "Claude Code user folder (default: \$CLAUDE_CONFIG_DIR or ~/.claude)."
 	echo "--organization adds the deny/ask rules of an organization agentic/"
 	echo "folder to those of the organization configs found automatically."
-	echo "--reviewer-model sets the model of the reviewer subagent (inherit,"
-	echo "sonnet, opus, haiku or a model ID; default inherit); it is kept for"
-	echo "later runs until changed."
+	echo "--reviewer-model and --fixer-model set the model of the reviewer and"
+	echo "the fixer subagent (inherit, sonnet, opus, haiku or a model ID; default"
+	echo "inherit); they are kept for later runs until changed."
 }
 
 
@@ -207,6 +207,7 @@ writeManagedRules() {
 #########################################################################
 writeManagedHooks() {
 	hookPath=$(printf '%s' "$agenticHome/templates/claude-code/hooks" | sed 's/\\/\\\\/g; s/"/\\"/g')
+	boundaryTools="Read|Edit|Write|NotebookEdit|Grep|Glob|Bash|PowerShell|Monitor"
 	cat <<EOF
 {
   "SessionStart": [
@@ -260,6 +261,11 @@ writeManagedHooks() {
           "type": "command",
           "command": "bash \\"$hookPath/block-git-write.sh\\"",
           "statusMessage": "Checking for git commit, push and stash"
+        },
+        {
+          "type": "command",
+          "command": "bash \\"$hookPath/block-gradle.sh\\"",
+          "statusMessage": "Checking for gradlew and gradle"
         }
       ]
     },
@@ -274,6 +280,17 @@ writeManagedHooks() {
       ]
     },
     {
+      "matcher": "$boundaryTools",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "bash \\"$hookPath/check-project-boundary.sh\\"",
+          "onFailure": "block",
+          "statusMessage": "Checking project boundary"
+        }
+      ]
+    },
+    {
       "matcher": "Read|Edit|Write|Bash|PowerShell|Monitor|Grep",
       "hooks": [
         {
@@ -284,7 +301,27 @@ writeManagedHooks() {
       ]
     }
   ],
+  "PostToolUseFailure": [
+    {
+      "matcher": "$boundaryTools",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "bash \\"$hookPath/check-project-boundary.sh\\""
+        }
+      ]
+    }
+  ],
   "PostToolUse": [
+    {
+      "matcher": "$boundaryTools",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "bash \\"$hookPath/check-project-boundary.sh\\""
+        }
+      ]
+    },
     {
       "matcher": "Edit|Write",
       "hooks": [
@@ -434,12 +471,17 @@ installAgents() {
 	for agentSource in "$agenticHome"/user-setup/agents/*.md; do
 		[ -f "$agentSource" ] || continue
 		agentFile=$(basename "$agentSource")
-		if [ "$agentFile" = "reviewer.md" ] && [ "$reviewerModel" != "inherit" ]; then
+		case "$agentFile" in
+			reviewer.md) agentModel="$reviewerModel" ;;
+			fixer.md) agentModel="$fixerModel" ;;
+			*) agentModel="inherit" ;;
+		esac
+		if [ "$agentModel" != "inherit" ]; then
 			# pure bash, not sed: Git Bash's sed drops the CRs of a CRLF checkout
 			while IFS= read -r line || [ -n "$line" ]; do
 				case "$line" in
-					"model: "*$'\r') printf 'model: %s\r\n' "$reviewerModel" ;;
-					"model: "*) printf 'model: %s\n' "$reviewerModel" ;;
+					"model: "*$'\r') printf 'model: %s\r\n' "$agentModel" ;;
+					"model: "*) printf 'model: %s\n' "$agentModel" ;;
 					*) printf '%s\n' "$line" ;;
 				esac
 			done < "$agentSource" > "$modelFile"
@@ -479,6 +521,7 @@ writeProperties() {
 		echo "home=$agenticHome"
 		echo "installed=$timestamp"
 		echo "reviewerModel=$reviewerModel"
+		echo "fixerModel=$fixerModel"
 	} > "$claudeDir/toolarium-agentic-engineering.properties"
 }
 
@@ -489,6 +532,7 @@ writeProperties() {
 claudeDir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 organizationDirs=""
 reviewerModel=""
+fixerModel=""
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--claude-dir) shift; claudeDir="$1" ;;
@@ -496,6 +540,10 @@ while [ $# -gt 0 ]; do
 			! printf '%s' "$1" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9.-]*$' \
 				&& echo "${CB_LINEHEADER}Invalid reviewer model: $1 (e.g. inherit, sonnet, opus, haiku or a model ID)" >&2 && exit 1
 			reviewerModel="$1" ;;
+		--fixer-model) shift
+			! printf '%s' "$1" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9.-]*$' \
+				&& echo "${CB_LINEHEADER}Invalid fixer model: $1 (e.g. inherit, sonnet, opus, haiku or a model ID)" >&2 && exit 1
+			fixerModel="$1" ;;
 		--organization) shift
 			! [ -d "$1" ] && echo "${CB_LINEHEADER}Organization folder not found: $1" >&2 && exit 1
 			organizationDirs="$organizationDirs$1
@@ -513,6 +561,9 @@ mkdir -p "$claudeDir" || exit 1
 [ -z "$reviewerModel" ] && [ -r "$claudeDir/toolarium-agentic-engineering.properties" ] \
 	&& reviewerModel=$(tr -d '\r' < "$claudeDir/toolarium-agentic-engineering.properties" | sed -n 's/^reviewerModel=//p' | head -n 1)
 [ -z "$reviewerModel" ] && reviewerModel="inherit"
+[ -z "$fixerModel" ] && [ -r "$claudeDir/toolarium-agentic-engineering.properties" ] \
+	&& fixerModel=$(tr -d '\r' < "$claudeDir/toolarium-agentic-engineering.properties" | sed -n 's/^fixerModel=//p' | head -n 1)
+[ -z "$fixerModel" ] && fixerModel="inherit"
 foundOrganizationDirs=$(findOrganizationDirs)
 
 echo "${CB_LINEHEADER}Set up toolarium agentic-engineering $agenticVersion in $claudeDir"

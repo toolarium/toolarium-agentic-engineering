@@ -46,7 +46,7 @@ override hook accepts Overrides entries in either file.
 
 ```markdown
 ## Commands
-- Build: `cb build` · Test: `cb test -q`
+- Build: `cb build` · Test: `cb test`
 
 ## Boundaries
 - Never commit, push or stash; propose a commit message, a human commits.

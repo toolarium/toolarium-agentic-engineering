@@ -45,11 +45,11 @@ Commands in the instruction file — full and targeted, quiet by default:
 
 ```markdown
 ## Commands
-- Build: `./gradlew build -q`
+- Build: `cb`
 - Compile check only: `cb -x test -x javadoc -x htmlDependencyReport -x checkstyleMain -x checkstyleTest`
   (toolarium common-build: skips tests, docs and reports — seconds instead of minutes;
   with `src/integration/java` append `-x integration -x checkstyleIntegration`)
-- All tests: `./gradlew test -q` · One test: `./gradlew test -q --tests <Class>`
+- All tests: `cb test` · One test: `cb test --tests <Class>`
 - Lint one file: `npx eslint <file>`
 ```
 
@@ -59,7 +59,7 @@ Precise vs. vague feedback:
 |---|---|
 | `Error: validation failed` | `src/api/user.ts:42: field 'email' missing in CreateUserRequest schema` |
 | `Build failed` + 3,000 log lines | The first compiler error with file and line |
-| `Hook blocked the action` | `Edits in gen/ are denied — change schema/*.proto and run ./gradlew generate` |
+| `Hook blocked the action` | `Edits in gen/ are denied — change schema/*.proto and run cb generate` |
 
 **In Claude Code:**
 

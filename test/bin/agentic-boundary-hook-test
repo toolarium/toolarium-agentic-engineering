@@ -1,0 +1,410 @@
+#!/usr/bin/env bash
+
+#########################################################################
+#
+# agentic-boundary-hook-test
+#
+# Tests for templates/claude-code/hooks/check-project-boundary.sh with
+# invented folders. The hook only gets text, no tool is executed.
+#
+#########################################################################
+
+
+. "$(dirname "$0")/include/test-common.sh"
+hook="$SRC_ROOT/templates/claude-code/hooks/check-project-boundary.sh"
+results="$TMPDIR/results"
+mkdir -p "$results" "$TMPDIR/projects/app/.git" "$TMPDIR/projects/other/.git" "$TMPDIR/projects/plain"
+echo "ref: refs/heads/master" > "$TMPDIR/projects/app/.git/HEAD"
+echo "ref: refs/heads/master" > "$TMPDIR/projects/other/.git/HEAD"
+# approvals of the tests, not those of the user
+CLAUDE_CONFIG_DIR="$TMPDIR/config"
+export CLAUDE_CONFIG_DIR
+base=$(cd "$TMPDIR/projects" && { pwd -W 2>/dev/null || pwd; })
+app="$base/app"
+count=0
+
+
+#########################################################################
+# runCheck: <expected: none|ask|deny> <message> <start folder> <tool>
+# <tool_input JSON>; SESSION, TRANSCRIPT, CWD, EVENT and ID set further input fields
+#########################################################################
+runCheck() {
+	local output decision
+	output=$(printf '{"session_id":"%s","transcript_path":"%s","cwd":"%s","hook_event_name":"%s","tool_name":"%s","tool_input":%s,"tool_use_id":"%s"}' \
+		"${SESSION:-x}" "${TRANSCRIPT:-}" "${CWD:-$3}" "${EVENT:-PreToolUse}" "$4" "$5" "${ID:-id0}" | CLAUDE_PROJECT_DIR="$3" bash "$hook" 2>&1)
+	case "$output" in
+		*'"permissionDecision": "ask"'*) decision=ask ;;
+		*'"permissionDecision": "deny"'*) decision=deny ;;
+		'') decision=none ;;
+		*) decision="unexpected" ;;
+	esac
+	if [ "$decision" = "$1" ]; then echo "  PASS: $2"
+	else echo "  FAIL: $2 (expected $1, got $decision) $output"
+	fi
+}
+
+
+#########################################################################
+# check: runs runCheck, 4 at the same time; results are printed at the end
+#########################################################################
+check() {
+	count=$((count+1))
+	runCheck "$@" > "$results/$(printf '%03d' "$count")" 2>&1 &
+	[ $((count % 4)) -eq 0 ] && wait
+	return 0
+}
+
+
+#########################################################################
+# step: runs runCheck and waits, because the next step depends on it
+#########################################################################
+step() {
+	count=$((count+1))
+	runCheck "$@" > "$results/$(printf '%03d' "$count")" 2>&1
+}
+
+
+test_file_tools() {
+	check none "Read in the project" "$app" Read "{\"file_path\":\"$app/a.txt\"}"
+	check ask "Read in another drive folder" "$app" Read '{"file_path":"C:\\invented\\elsewhere\\base.gradle"}'
+	check ask "Read leaves the project with .." "$app" Read "{\"file_path\":\"$app/../../../../../x.txt\"}"
+	check ask "Edit outside" "$app" Edit '{"file_path":"D:/x.txt","old_string":"a","new_string":"b"}'
+	check ask "Write outside, field order content first" "$app" Write '{"content":"{\"file_path\":\"x\"}","file_path":"D:/x.txt"}'
+	check ask "NotebookEdit outside" "$app" NotebookEdit '{"notebook_path":"D:/x.ipynb"}'
+	check none "Grep without path" "$app" Grep '{"pattern":"x"}'
+	check ask "Grep outside" "$app" Grep '{"pattern":"x","path":"C:\\invented\\elsewhere"}'
+	check ask "Glob outside through the pattern" "$app" Glob '{"pattern":"C:/invented/**"}'
+	check ask "Glob leaves the project after a wildcard" "$app" Glob '{"pattern":"*/../../other/*"}'
+	check none "Glob in the project" "$app" Glob '{"pattern":"**/*.java"}'
+	check none "skills are free" "$app" Read "{\"file_path\":\"$HOME/.claude/skills/a/SKILL.md\"}"
+	check ask "settings are not free" "$app" Read "{\"file_path\":\"$HOME/.claude/settings.json\"}"
+	check none "temp work folder is free" "$app" Write '{"file_path":"/tmp/toolarium-agentic-engineering/x/a.sh","content":"x"}'
+	check ask "another project next to it" "$app" Read "{\"file_path\":\"$base/other/a.txt\"}"
+	check ask "home with ~ in a file tool" "$app" Read '{"file_path":"~/.gradle/x"}'
+}
+
+test_claude_files() {
+	own="$(cd "$TMPDIR" && { pwd -W 2>/dev/null || pwd; })/config/projects"
+	TRANSCRIPT="$own/app/s1.jsonl"
+	check none "read the memory of the project" "$app" Read "{\"file_path\":\"$own/app/memory/a.md\"}"
+	check none "write the memory of the project" "$app" Write "{\"file_path\":\"$own/app/memory/a.md\",\"content\":\"x\"}"
+	check none "read the tool results of the session" "$app" Read "{\"file_path\":\"$own/app/s1/tool-results/a.txt\"}"
+	check none "Grep in the tool results of the session" "$app" Grep "{\"pattern\":\"x\",\"path\":\"$own/app/s1/tool-results/a.txt\"}"
+	check ask "write the tool results" "$app" Write "{\"file_path\":\"$own/app/s1/tool-results/a.txt\",\"content\":\"x\"}"
+	check ask "tool results of another session" "$app" Read "{\"file_path\":\"$own/app/s2/tool-results/a.txt\"}"
+	check ask "memory of another project" "$app" Read "{\"file_path\":\"$own/other/memory/a.md\"}"
+	check ask "transcript" "$app" Read "{\"file_path\":\"$own/app/s1.jsonl\"}"
+	check ask "leaving the memory with .." "$app" Read "{\"file_path\":\"$own/app/memory/../s2.jsonl\"}"
+	check ask "memory in the shell" "$app" Bash "{\"command\":\"rm $own/app/memory/a.md\"}"
+	mkdir -p "$TMPDIR/projects/tree" "$app/sub"
+	echo "gitdir: $app/.git/worktrees/tree" > "$TMPDIR/projects/tree/.git"
+	appMemory="$own/$(printf '%s' "$app" | sed 's/[^A-Za-z0-9]/-/g')/memory"
+	TRANSCRIPT="$own/tree/s1.jsonl" check none "worktree: memory of the main repository" "$base/tree" Read "{\"file_path\":\"$appMemory/a.md\"}"
+	mkdir -p "$TMPDIR/projects/tree2/sub"
+	echo "gitdir: ../app/.git/worktrees/tree2" > "$TMPDIR/projects/tree2/.git"
+	TRANSCRIPT="$own/tree2-sub/s1.jsonl" check none "worktree with a relative path: memory of the main repository" "$base/tree2/sub" Read "{\"file_path\":\"$appMemory/a.md\"}"
+	TRANSCRIPT="$own/app-sub/s1.jsonl" check none "subfolder: memory of the repository" "$app/sub" Read "{\"file_path\":\"$appMemory/a.md\"}"
+	TRANSCRIPT="$own/other/s1.jsonl" check ask "other project: not the memory of app" "$base/other" Read "{\"file_path\":\"$appMemory/a.md\"}"
+	TRANSCRIPT="$base/plain/s1.jsonl" check ask "transcript outside the Claude folder" "$app" Read "{\"file_path\":\"$base/plain/memory/a.md\"}"
+	unset TRANSCRIPT
+}
+
+test_shell_rules() {
+	check deny "&&" "$app" Bash '{"command":"cd x && cb"}'
+	check deny ";" "$app" PowerShell '{"command":"git status; git log"}'
+	check deny "several lines" "$app" Bash '{"command":"git status\ngit log"}'
+	check deny "||" "$app" Bash '{"command":"cb || true"}'
+	check deny "background" "$app" Bash '{"command":"cb & cb test"}'
+	check deny "background in PowerShell" "$app" PowerShell '{"command":"cb & git log"}'
+	check deny "redirect to a file" "$app" Bash '{"command":"cb > out.txt"}'
+	check deny "append to a file" "$app" Bash '{"command":"cb >> out.txt"}'
+	check deny "tee" "$app" Bash '{"command":"cb | tee out.txt"}'
+	check deny "tee -a" "$app" Bash '{"command":"cb 2>&1 | tee -a out.txt"}'
+	check deny "sudo tee" "$app" Bash '{"command":"cb | sudo tee out.txt"}'
+	check deny "xargs tee" "$app" Bash '{"command":"git ls-files | xargs tee"}'
+	check deny "Tee-Object" "$app" PowerShell '{"command":"cb | Tee-Object -FilePath out.txt"}'
+	check deny "Out-File" "$app" PowerShell '{"command":"cb | Out-File out.txt"}'
+	check deny "Out-File with an attached path" "$app" PowerShell '{"command":"cb | Out-File -FilePath:out.txt"}'
+	check deny "Out-File with a short attached path" "$app" PowerShell '{"command":"cb | Out-File -LP:out.txt"}'
+	check deny "Out-File -Verbose" "$app" PowerShell '{"command":"cb | Out-File -Verbose out.txt"}'
+	check deny "Out-File with a path in parentheses" "$app" PowerShell '{"command":"cb | Out-File (Join-Path . out.txt)"}'
+	check deny "Out-File with another value in parentheses" "$app" PowerShell '{"command":"Out-File -InputObject (Get-Process) -FilePath out.txt"}'
+	check deny "Out-File with an encoding in parentheses" "$app" PowerShell '{"command":"cb | Out-File -Encoding ([Text.Encoding]::UTF8) out.txt"}'
+	check deny "Out-File with an encoding" "$app" PowerShell '{"command":"cb | Out-File -Encoding utf8 out.txt"}'
+	check deny "cat" "$app" Bash '{"command":"cat a.txt"}'
+	check deny "Get-Content" "$app" PowerShell '{"command":"Get-Content a.txt"}'
+	check deny "xargs grep" "$app" Bash '{"command":"git ls-files | xargs grep foo"}'
+	check deny "variable before grep" "$app" Bash '{"command":"LC_ALL=C grep foo a.txt"}'
+	check deny "cat with folder" "$app" Bash '{"command":"/usr/bin/cat a.txt"}'
+	check deny "sed as reader" "$app" Bash '{"command":"sed -n 1,20p a.txt"}'
+	check deny "assigned Get-Content" "$app" PowerShell '{"command":"$x = Get-Content a.txt"}'
+	check deny "findstr" "$app" PowerShell '{"command":"findstr foo a.txt"}'
+	check deny "recursive grep after a pipe" "$app" Bash '{"command":"echo x | grep -r foo src"}'
+	check deny "cat in \$()" "$app" Bash '{"command":"echo $(cat a.txt)"}'
+	check deny "cat in \$() in quotes" "$app" Bash '{"command":"echo \"$(cat a.txt)\""}'
+	check deny "chained in bash -c" "$app" Bash '{"command":"bash -c \"cd x && cb\""}'
+	check deny "several lines in bash -c" "$app" Bash '{"command":"bash -c \"cb\ngit log\""}'
+	check deny "redirect in bash -c" "$app" Bash '{"command":"bash -c \"cb > b.txt\""}'
+	check deny "cat in bash -c" "$app" Bash '{"command":"bash -lc \"cat a.txt\""}'
+	check deny "Get-Content in pwsh -Command" "$app" PowerShell '{"command":"pwsh -Command Get-Content a.txt"}'
+	check deny "cat in eval" "$app" Bash '{"command":"eval \"cat a.txt\""}'
+	check deny "env cat" "$app" Bash '{"command":"env A=1 cat a.txt"}'
+	check deny "time cat" "$app" Bash '{"command":"time cat a.txt"}'
+	check deny "file of a filter after a pipe" "$app" Bash '{"command":"echo x | cat a.txt"}'
+	check deny "file of grep after a pipe" "$app" Bash '{"command":"echo x | grep -n root a.txt"}'
+	check deny "cut" "$app" Bash '{"command":"cut -d , -f 1 a.csv"}'
+	check deny "sort" "$app" Bash '{"command":"sort a.txt"}'
+	check deny "uniq" "$app" Bash '{"command":"uniq a.txt"}'
+	check deny "tr with an input file" "$app" Bash '{"command":"tr a b < a.txt"}'
+	check deny "wc" "$app" Bash '{"command":"wc -l a.txt"}'
+	check deny "od" "$app" Bash '{"command":"od -c a.txt"}'
+	check deny "xargs wc" "$app" Bash '{"command":"git ls-files | xargs wc -l"}'
+	check deny "file of sort after a pipe" "$app" Bash '{"command":"echo x | sort -n a.txt"}'
+	check deny "output file of sort after a pipe" "$app" Bash '{"command":"cb | sort -o a.txt"}'
+	check deny "output file of uniq after a pipe" "$app" Bash '{"command":"cb | uniq - a.txt"}'
+	check deny "file of od after -e" "$app" Bash '{"command":"cb | od -e /etc/passwd"}'
+	check deny "file of cat after -e" "$app" Bash '{"command":"cb | cat -e /etc/passwd"}'
+	check deny "file of wc after -m" "$app" Bash '{"command":"cb | wc -m a.txt"}'
+	check deny "file of sort after -f" "$app" Bash '{"command":"cb | sort -f a.txt"}'
+	check deny "file of sort after -m" "$app" Bash '{"command":"cb | sort -m a.txt"}'
+	check deny "attached output file of sort" "$app" Bash '{"command":"cb | sort -oa.txt"}'
+	check deny "output file of sort after a flag" "$app" Bash '{"command":"cb | sort -uoa.txt"}'
+	check deny "long output option of sort" "$app" Bash '{"command":"cb | sort --output=a.txt"}'
+	check deny "file list of sort" "$app" Bash '{"command":"cb | sort --files0-from=list"}'
+	check deny "file list of wc" "$app" Bash '{"command":"cb | wc --files0-from=list"}'
+	check deny "input file of tr after a pipe" "$app" Bash '{"command":"cb | tr a b < /etc/passwd"}'
+	check deny "input file of cut after -d" "$app" Bash '{"command":"cb | cut -d < /etc/passwd"}'
+	check deny "ls" "$app" Bash '{"command":"ls src"}'
+	check deny "head" "$app" Bash '{"command":"head -5 a.txt"}'
+	check deny "file of grep after a number" "$app" Bash '{"command":"cb | grep 127 /etc/hosts"}'
+	check deny "file of grep after an attached pattern" "$app" Bash '{"command":"cb | grep -eERROR a.txt"}'
+	check deny "assigned Get-Content without spaces" "$app" PowerShell '{"command":"$x=Get-Content a.txt"}'
+	check deny "assigned Get-Content with a type" "$app" PowerShell '{"command":"[xml]$pom = Get-Content pom.xml"}'
+	check deny "Get-Content in foreach" "$app" PowerShell '{"command":"foreach ($l in Get-Content a.txt) { $l }"}'
+	check deny "xargs --delimiter with grep" "$app" Bash '{"command":"git ls-files | xargs --delimiter , grep foo"}'
+	check deny "timeout --signal with cat" "$app" Bash '{"command":"timeout --signal KILL 5 cat a.txt"}'
+	check deny "xargs timeout grep" "$app" Bash '{"command":"git ls-files | xargs timeout 5 grep foo"}'
+	check deny "xargs env grep" "$app" Bash '{"command":"git ls-files | xargs env LC_ALL=C grep foo"}'
+	check deny "input file before grep" "$app" Bash '{"command":"< a.txt grep foo"}'
+	check deny "/dev/null before grep" "$app" Bash '{"command":"2>/dev/null grep foo a.txt"}'
+	check deny "cat after an assigned \$()" "$app" Bash '{"command":"X=$(pwd) cat a.txt"}'
+	check deny "file of grep after \$()" "$app" Bash '{"command":"cb | grep $(git rev-parse HEAD) a.txt"}'
+	check deny "cat in <()" "$app" Bash '{"command":"diff <(cat a.txt) b.txt"}'
+	check deny "type in cmd" "$app" Bash '{"command":"cmd //c type a.txt"}'
+	check deny "type in cmd in quotes" "$app" Bash '{"command":"cmd //c \"type a.txt\""}'
+	check deny "second command in \$() in quotes" "$app" Bash '{"command":"echo \"$(cb; git log)\""}'
+	check deny "xargs -d with grep" "$app" Bash "{\"command\":\"git ls-files | xargs -d '\\\\n' grep foo\"}"
+	check deny "xargs -I with grep" "$app" Bash '{"command":"git ls-files | xargs -I % grep foo %"}'
+	check deny "timeout -s with cat" "$app" Bash '{"command":"timeout -s KILL 5 cat a.txt"}'
+	check deny "Get-Content in a block" "$app" PowerShell '{"command":"Get-Item a.txt | ForEach-Object { Get-Content $_ }"}'
+}
+
+test_shell_no_objection() {
+	check none "cb" "$app" Bash '{"command":"cb test"}'
+	check none "pipe" "$app" Bash '{"command":"cb | tail -5"}'
+	check none "tee without a file" "$app" Bash '{"command":"cb | tee /dev/stderr 2>/dev/null"}'
+	check none "Tee-Object with a variable" "$app" PowerShell '{"command":"cb | Tee-Object -Variable out"}'
+	check none "Tee-Object with a value in parentheses" "$app" PowerShell '{"command":"Tee-Object -InputObject (Get-Process) -Variable out"}'
+	check none "Tee-Object with a variable and another parameter" "$app" PowerShell '{"command":"cb | Tee-Object -Variable out -ErrorAction SilentlyContinue"}'
+	check none "2>&1" "$app" Bash '{"command":"cb 2>&1"}'
+	check none "/dev/null" "$app" Bash '{"command":"cb >/dev/null 2>&1"}'
+	check none "\$null" "$app" PowerShell '{"command":"cb 2>$null"}'
+	check none "separators in quotes" "$app" Bash '{"command":"git log --format=\"%h; %s && x > y\""}'
+	check none "hashtable in PowerShell" "$app" PowerShell '{"command":"Get-Process | Select-Object @{n=\"a\";e={$_.Id}}"}'
+	check none "call operator in PowerShell" "$app" PowerShell '{"command":"& \"./gradlew\" test"}'
+	check none "URL" "$app" Bash '{"command":"curl https://example.com/a/b"}'
+	check none "commit range and HEAD~1" "$app" Bash '{"command":"git diff HEAD~1..HEAD -- src/a"}'
+	check none "absolute path in the project" "$app" Bash "{\"command\":\"git -C $app status\"}"
+	check none "loop in Monitor" "$app" Monitor '{"command":"until test -f a; do sleep 1; done"}'
+	check none "free folder with \$env:TEMP" "$app" PowerShell '{"command":"Get-Item $env:TEMP\\toolarium-agentic-engineering\\a.sh"}'
+	check none "skills with \${HOME}" "$app" Bash '{"command":"bash ${HOME}/.claude/skills/x/run.sh"}'
+	check none "awk pattern in a pipe" "$app" Bash "{\"command\":\"cb | awk '/error/'\"}"
+	check none "sed pattern in a pipe" "$app" Bash "{\"command\":\"cb | sed -n '/FAIL/p'\"}"
+	check none "text like a path in a pipe" "$app" Bash '{"command":"cb | grep \"/invented-src/main\""}'
+	check none "slashes in a text" "$app" Bash '{"command":"gh pr create --body \"supports / and /invented-api/users\""}'
+	check none "bash -c" "$app" Bash '{"command":"bash -c \"cb test\""}'
+	check none "\$() in quotes" "$app" Bash '{"command":"echo \"$(git rev-parse HEAD)\""}'
+	check none "command -v" "$app" Bash '{"command":"command -v grep"}'
+	check none "options of filters" "$app" Bash '{"command":"cb 2>&1 | grep -A 3 -m 1 error | tail -n 5 2>/dev/null"}'
+	check none "several patterns" "$app" Bash '{"command":"cb | grep -v -e foo -e bar"}'
+	check none "awk with separator" "$app" Bash "{\"command\":\"git ls-files | awk -F / '{print \$1}'\"}"
+	check none "cut, sort, uniq and wc as filters" "$app" Bash '{"command":"git ls-files | cut -d / -f 1,2 | sort -t , -nk 2,2 | uniq -c | wc -l"}'
+	check none "tr and od as filters" "$app" Bash '{"command":"git ls-files | tr / _ | od -A x -t x1"}'
+	check none "escapes in tr" "$app" Bash "{\"command\":\"cb | tr -d '\\\\r\\\\n'\"}"
+	check none "characters in tr" "$app" Bash "{\"command\":\"cb | tr '/.' '__'\"}"
+	check none "backslash as separator" "$app" Bash "{\"command\":\"cb | cut -d '\\\\' -f 1 | sort -t '\\\\' -k 2\"}"
+	check none "attached backslash as separator" "$app" Bash "{\"command\":\"cb | cut -d'\\\\' -f1 | sort -t'\\\\' -k2\"}"
+	check none "~ as separator" "$app" Bash "{\"command\":\"cb | cut -d '~' -f 1\"}"
+	check none "long options of cut" "$app" Bash '{"command":"cb | cut --delimiter , --fields 1,2 --output-delimiter /"}'
+	check none "long options of sort" "$app" Bash '{"command":"cb | sort --key 2,2 --field-separator /"}'
+	check none "work folder of sort" "$app" Bash '{"command":"cb | sort -T build/tmp"}'
+	check none "long options of grep and sed" "$app" Bash "{\"command\":\"cb | grep --max-count 1 --regexp foo | sed --expression 's/a/b/'\"}"
+	check none "long options of head, tail and awk" "$app" Bash "{\"command\":\"cb | tail --lines +3 | head --bytes 1K | awk --field-separator / '{print \$1}'\"}"
+	check none "combined options of grep" "$app" Bash '{"command":"cb | grep -eERROR | grep -ve foo -ve bar | grep -nA 2 baz"}'
+	check none "number as pattern" "$app" Bash '{"command":"cb | grep 404 2>/dev/null"}'
+	check none "/dev/null before the pattern" "$app" Bash '{"command":"cb | grep 2>/dev/null foo"}'
+	check none "options of nl and rg" "$app" Bash "{\"command\":\"cb | nl -b a | rg -o foo -r bar\"}"
+	check none "grep with a pattern from \$()" "$app" Bash '{"command":"git log | grep x$(git rev-parse HEAD)"}'
+	check none "-r after \$() with grep" "$app" Bash '{"command":"git ls-tree $(git branch | grep main) -r"}'
+	check none "arithmetic" "$app" Bash '{"command":"cb | tail -n $((2 + 3))"}'
+	check none "attached separators" "$app" Bash "{\"command\":\"git ls-files | cut -d/ -f1 | awk -F/ '{print \$1}' | sort -t/ -k2\"}"
+	check none "awk pattern with an escaped slash" "$app" Bash "{\"command\":\"git ls-files | awk '/\\\\/src\\\\//'\"}"
+	check none "folder after \$() in quotes" "$app" Bash '{"command":"mkdir -p \"$(pwd)/tmp\""}'
+	check none "folder after \$()" "$app" Bash '{"command":"mkdir -p $(pwd)/tmp"}'
+	check none "folder after braces" "$app" Bash '{"command":"mkdir -p src/{main,test}/tmp"}'
+	check none "letter with a colon in a text" "$app" Bash '{"command":"gh pr create --body \"Option B: faster\""}'
+	check none "skills of CLAUDE_CONFIG_DIR" "$app" Read "{\"file_path\":\"$CLAUDE_CONFIG_DIR/skills/a/SKILL.md\"}"
+	check none "sort in PowerShell" "$app" PowerShell '{"command":"Get-Process | sort Name"}'
+	check none "commit message with several lines" "$app" Bash '{"command":"gh pr create --body \"line; one\nline && two > x\""}'
+	check none "npm scope" "$app" Bash '{"command":"npm view @types/node"}'
+	check none "gh api" "$app" Bash '{"command":"gh api /repos/o/r"}'
+	check none "cmd //c" "$app" Bash '{"command":"cmd //c build.bat"}'
+	check none "pipe with stderr" "$app" Bash '{"command":"cb |& tail -5"}'
+	check none "line break after the pipe" "$app" PowerShell '{"command":"Get-Process |\n Select-Object Name"}'
+	check none "regular expression in PowerShell" "$app" PowerShell '{"command":"cb | Where-Object { $_ -match \"\\bfoo\\b\" }"}'
+}
+
+test_shell_paths_outside() {
+	check ask "drive path" "$app" PowerShell '{"command":"Get-Item \"C:\\Users\\x\\.gradle\""}'
+	check ask "absolute path" "$app" Bash '{"command":"git -C /etc/x log"}'
+	check ask "home with ~" "$app" Bash '{"command":"du -sh ~/.gradle"}'
+	check ask "home with variable" "$app" Bash '{"command":"du -sh $HOME/.gradle"}'
+	check ask "USERPROFILE" "$app" PowerShell '{"command":"Get-Item $env:USERPROFILE\\.gradle"}'
+	check ask "USERPROFILE in Bash" "$app" Bash '{"command":"du -sh \"$USERPROFILE/.gradle\""}'
+	check ask "\$home in lower case" "$app" PowerShell '{"command":"Get-Item $home\\.gradle"}'
+	check ask "\${HOME}" "$app" Bash '{"command":"du -sh ${HOME}"}'
+	check ask "\${env:USERPROFILE}" "$app" PowerShell '{"command":"Get-Item ${env:USERPROFILE}"}'
+	check ask "option value" "$app" Bash '{"command":"tool --dir=/etc/x"}'
+	check ask "path attached to an option" "$app" Bash '{"command":"tar -xf a.tar -C/etc"}'
+	check ask "gh with a file" "$app" Bash '{"command":"gh gist create /etc/x"}'
+	check ask "gh api with a file" "$app" Bash '{"command":"gh api /repos/o/r --input /etc/x"}'
+	check ask "curl with @file" "$app" Bash '{"command":"curl -d @/etc/x https://example.com"}'
+	check ask "file URL" "$app" Bash '{"command":"curl file:///etc/x"}'
+	check ask "file URL with drive" "$app" Bash '{"command":"curl file:///C:/invented/x"}'
+	check ask "docker volume" "$app" Bash '{"command":"docker run -v /etc/x:/y image"}'
+	check ask "nested command" "$app" Bash '{"command":"bash -c \"du /etc/x\""}'
+	check ask "nested root folder" "$app" Bash '{"command":"bash -c \"du /\""}'
+	check ask "path in Monitor" "$app" Monitor '{"command":"until test -f /etc/x; do sleep 1; done"}'
+	check ask "relative path with .." "$app" Bash '{"command":"du ../other"}'
+	check ask "nested .." "$app" Bash '{"command":"bash -c \"rm -r ../other\""}'
+	check ask ".. after \$()" "$app" Bash '{"command":"du $(pwd)/../other"}'
+	check ask ".. after \$() in quotes" "$app" Bash '{"command":"du \"$(git rev-parse --show-toplevel)/../other\""}'
+	check ask "path after \$() with tr" "$app" Bash '{"command":"rm $(echo a | tr a b) /etc/x"}'
+	check ask "path after \$() with cut" "$app" Bash '{"command":"tool $(echo a | cut -c 1) -d /etc/x"}'
+	check ask "work folder of sort outside" "$app" Bash '{"command":"cb | sort -T /etc/x"}'
+	check ask "root folder" "$app" Bash '{"command":"du -sh /"}'
+	check ask "root folder with *" "$app" Bash '{"command":"du -sh /*"}'
+	check ask "root folder with a partial name" "$app" Bash '{"command":"rm -rf /ho*"}'
+	check ask "root folders in braces" "$app" Bash '{"command":"du -sh /{etc,tmp}"}'
+	check ask "path attached to several options" "$app" Bash '{"command":"tar -xf/etc/x.tar"}'
+	CWD="C:/invented" check ask "current folder left the project" "$app" Bash '{"command":"git status"}'
+	case "$OSTYPE" in
+		msys*|cygwin*)
+			CWD=$(printf '%s' "$app" | sed 's|/|\\\\|g') check none "current folder with backslashes" "$app" Grep '{"pattern":"x","path":"src"}'
+			check none "taskkill //IM" "$app" Bash '{"command":"taskkill //F //IM java.exe"}'
+			check ask "Git Bash path" "$app" Bash '{"command":"git -C /c/invented/elsewhere log"}'
+			rootRelative=$(printf '%s' "${base#?:}/other" | sed 's|/|\\\\|g')
+			check ask "path of the current drive in PowerShell" "$app" PowerShell "{\"command\":\"Remove-Item $rootRelative -Recurse\"}" ;;
+	esac
+}
+
+test_many_projects() {
+	check ask "Read a project below the start folder" "C:/invented/projects" Read '{"file_path":"C:\\invented\\projects\\common\\base.gradle"}'
+	check ask "Grep without path" "C:/invented/projects" Grep '{"pattern":"x"}'
+	check ask "git -C into a project" "C:/invented/projects" PowerShell '{"command":"git -C C:\\invented\\projects\\common status"}'
+	check ask "relative path, no project" "C:/invented/projects" Bash '{"command":"git -C common status"}'
+	check ask "wildcard and /dev/null" "$base" Bash '{"command":"rm -rf app/* 2>/dev/null"}'
+	check ask "only a wildcard" "$base" Bash '{"command":"rm -rf * 2>/dev/null"}'
+}
+
+test_session_approval() {
+	readOther="{\"file_path\":\"$base/other/a.txt\"}"
+	editOther="{\"file_path\":\"$base/other/a.txt\",\"old_string\":\"a\",\"new_string\":\"b\"}"
+	SESSION=s1
+	ID=r1 step ask "first read asks" "$base" Read "$readOther"
+	ID=r2 step ask "not approved (no tool run): asks again" "$base" Read "$readOther"
+	EVENT=PostToolUse ID=foreign step none "another call has run" "$base" Read "$readOther"
+	ID=r3 step ask "approval of another call does not count" "$base" Read "$readOther"
+	EVENT=PostToolUse ID=r3 step none "approved read has run" "$base" Read "$readOther"
+	ID=r4 step none "second read is free" "$base" Read "{\"file_path\":\"$base/other/sub/b.txt\"}"
+	ID=r5 step none "Grep in the project is free" "$base" Grep "{\"pattern\":\"x\",\"path\":\"$base/other\"}"
+	ID=r6 step none "Glob with a relative pattern is free" "$base" Glob '{"pattern":"other/**/*.java"}'
+	ID=r7 step none "Glob with an absolute pattern is free" "$base" Glob "{\"pattern\":\"$base/other/**\"}"
+	ID=r8 step ask "Glob over all projects still asks" "$base" Glob '{"pattern":"*/*.java"}'
+	ID=r9 step ask "another project still asks" "$base" Read "{\"file_path\":\"$base/app/a.txt\"}"
+	ID=r10 step ask "folder with many projects still asks" "$base" Grep '{"pattern":"x"}'
+	ID=w1 step ask "first change asks once more" "$base" Edit "$editOther"
+	EVENT=PostToolUseFailure ID=w1 step none "approved change has run" "$base" Edit "$editOther"
+	# from here on nothing is approved any more, so the order does not matter
+	check none "second change is free" "$base" Write "{\"file_path\":\"$base/other/c.txt\",\"content\":\"x\"}"
+	check none "shell with absolute path is free" "$base" Bash "{\"command\":\"git -C $base/other status\"}"
+	check none "shell with relative path is free" "$base" Bash '{"command":"git -C other status"}'
+	check none "git add . in the project is free" "$base" Bash '{"command":"git -C other add ."}'
+	CWD="$base/other" check none "shell in the project is free" "$base" Bash '{"command":"cb"}'
+	check none "new folder is free" "$base" Bash '{"command":"mkdir other/newdir"}'
+	check none "wildcard is free" "$base" Bash '{"command":"rm other/*.log"}'
+	check none "program of the project is free" "$base" Bash '{"command":"other/gradlew build"}'
+	CWD="$base/other" check none "own folder with .. and a space is free" "$base" Bash '{"command":"mkdir \"../other/my dir\""}'
+	check none "branch name is no path" "$base" Bash '{"command":"git -C other diff origin/main"}'
+	check ask "shell with a second, not approved project" "$base" Bash '{"command":"cp other/a.txt app"}'
+	check ask "second project after {}" "$base" Bash '{"command":"git -C other ls-files | xargs -I {} cp other/{} app"}'
+	check ask "new file in a second project" "$base" Bash '{"command":"cp other/a.txt app/new.txt"}'
+	check ask "wildcard in a second project" "$base" Bash '{"command":"cp other/a.txt app/*"}'
+	check ask "option value in a second project" "$base" Bash '{"command":"tool --out=app other/a.txt"}'
+	check ask "attached option value in a second project" "$base" Bash '{"command":"tar -xf other/a.tar -Capp"}'
+	check ask "nested command in a second project" "$base" Bash '{"command":"bash -c \"cp other/a.txt app/x\""}'
+	check ask "program of a second project" "$base" Bash '{"command":"app/run.sh other/a.txt"}'
+	check ask "shell with a folder in no project" "$base" Bash '{"command":"rm -r other/a plain"}'
+	check ask "new file in a folder in no project" "$base" Bash '{"command":"cp other/a.txt plain/new.txt"}'
+	check ask "shell without path in no project" "$base" Bash '{"command":"cb"}'
+	check deny "chaining stays denied" "$base" Bash '{"command":"git -C other status; git -C other log"}'
+	wait
+	ID=n1 step ask "no project" "$base" Read "{\"file_path\":\"$HOME/.gradle/x\"}"
+	EVENT=PostToolUse ID=n1 step none "approved" "$base" Read "{\"file_path\":\"$HOME/.gradle/x\"}"
+	ID=n2 step ask "no project asks every time" "$base" Read "{\"file_path\":\"$HOME/.gradle/x\"}"
+	SESSION=s2 ID=r11 step ask "new session asks again" "$base" Read "$readOther"
+	unset SESSION
+}
+
+test_approvals_protected() {
+	state="$(cd "$TMPDIR" && { pwd -W 2>/dev/null || pwd; })/config/toolarium-project-access"
+	check deny "Write to the approvals" "$base" Write "{\"file_path\":\"$state/s1\",\"content\":\"x\"}"
+	check deny "shell with the path of the approvals" "$app" Bash "{\"command\":\"tee -a $state/s1\"}"
+	check deny "shell with CLAUDE_CONFIG_DIR" "$app" Bash '{"command":"echo x | tee -a \"$CLAUDE_CONFIG_DIR/toolarium-project-access/s1\""}'
+	mkdir -p "$TMPDIR/config/.git"
+	echo "ref: refs/heads/master" > "$TMPDIR/config/.git/HEAD"
+	config="${state%/*}"
+	check deny "wildcard, the Claude folder is the project" "$config" Bash '{"command":"tee -a toolarium-project-acces?/s1"}'
+	check deny "braces, the Claude folder is the project" "$config" Bash '{"command":"tee -a toolarium-project-acces{s,}/s1"}'
+	check deny "braces with a range" "$config" Bash '{"command":"tee -a toolarium-project-acces{s..s}/s1"}'
+	check deny "absolute wildcard" "$app" Bash "{\"command\":\"tee -a $config/tool*/s1\"}"
+	check none "other wildcard in the Claude folder" "$config" Bash '{"command":"git add skills/*"}'
+	check deny "hook started by the agent" "$app" Bash '{"command":"bash hooks/check-project-boundary.sh"}'
+	check none "hook as an argument of git" "$app" Bash '{"command":"git add hooks/check-project-boundary.sh"}'
+	CWD="$state" check deny "current folder is the folder of the approvals" "$app" Bash '{"command":"tee -a s1"}'
+}
+
+
+#########################################################################
+# main
+#########################################################################
+echo "Running agentic-boundary-hook tests..."
+test_file_tools
+test_claude_files
+test_shell_rules
+test_shell_no_objection
+test_shell_paths_outside
+test_many_projects
+wait
+test_session_approval
+test_approvals_protected
+wait
+cat "$results"/*
+PASS=$(cat "$results"/* | grep -c '^  PASS:')
+FAIL=$((count - PASS))
+printResults
+
+
+#########################################################################
+# EOF
+#########################################################################

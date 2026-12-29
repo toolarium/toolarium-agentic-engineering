@@ -19,5 +19,7 @@ Rules:
 - Report only problems: wrong or missing behavior, broken edge cases, security issues (credentials, injection,
   too-broad permissions), missing or weakened tests, violated project conventions.
 - No style preferences unless they violate a stated convention.
+- Never report that the `apply from` of the common-gradle-build in `build.gradle` is not pinned to a version: this is by
+  design, the installation defines the version.
 - Every finding must be checkable: cite the line and say how to see the problem.
 - If the requirement is missing or unclear, say so as the first finding instead of guessing.

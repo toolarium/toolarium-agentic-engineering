@@ -116,9 +116,9 @@ Without `cb`, download and extract a release archive from the
 
 `bin\agentic-setup.bat` uses Git Bash when it is installed; without Git it falls back to PowerShell
 (`agentic-setup.ps1`), which installs everything except the hooks (they need Bash).
-Options: `--claude-dir <dir>` to set up another Claude folder; `--reviewer-model <model>` to run the reviewer
-subagent on another model (`inherit` = the session's model, the default; or `sonnet`, `opus`, `haiku`, a model ID) —
-kept for later runs, also those cb starts after an update.
+Options: `--claude-dir <dir>` to set up another Claude folder; `--reviewer-model <model>` and
+`--fixer-model <model>` to run the reviewer or the fixer subagent on another model (`inherit` = the session's model, the
+default; or `sonnet`, `opus`, `haiku`, a model ID) — kept for later runs, also those cb starts after an update.
 
 Keep the extracted folder: your setup references the rules and hooks in it. After moving it or installing a new
 version, run the setup again.
@@ -128,9 +128,9 @@ version, run the setup again.
 | File in `~/.claude` | Change |
 |---|---|
 | `CLAUDE.md` | Adds a marked block that imports [user-setup/rules.md](user-setup/rules.md) (collaboration, workflow, Definition of Done (agent part), boundaries, toolarium conventions) |
-| `settings.json` | Adds the rules of [user-setup/permissions.txt](user-setup/permissions.txt) (deny `git commit`/`git push`/`git stash`, release tasks of `cb` and `./gradlew`, and reading or writing credentials; allow read-only git commands, `cd`, `mkdir`, the build (`cb`, `cb test`, `cb dockerBuild`) and files in the temp work folder `<temp>/toolarium-agentic-engineering/`) plus the deny/ask rules of all organization configs found, disables the `auto` and `bypassPermissions` modes and the agent attribution in commits and pull requests (`attribution`), and registers the hooks [block-credential-access](templates/claude-code/hooks/block-credential-access.sh), [block-git-write](templates/claude-code/hooks/block-git-write.sh), [check-temp-script](templates/claude-code/hooks/check-temp-script.sh) (checks scripts in the temp work folder), [check-override-recorded](templates/claude-code/hooks/check-override-recorded.sh), [project-type-context](templates/claude-code/hooks/project-type-context.sh), [organization-hooks](templates/claude-code/hooks/organization-hooks.sh) and the data-privacy hooks ([pre](templates/claude-code/hooks/data-privacy-pre-tool-use.sh), [post](templates/claude-code/hooks/data-privacy-post-tool-use.sh)) |
+| `settings.json` | Adds the rules of [user-setup/permissions.txt](user-setup/permissions.txt) (deny `git commit`/`git push`/`git stash`, release tasks of `cb` and `./gradlew`, and reading or writing credentials; allow read-only git commands, `cd`, `mkdir`, the build (`cb`, `cb test`, `cb dockerBuild`) and files in the temp work folder `<temp>/toolarium-agentic-engineering/`) plus the deny/ask rules of all organization configs found, disables the `auto` and `bypassPermissions` modes and the agent attribution in commits and pull requests (`attribution`), and registers the hooks [block-credential-access](templates/claude-code/hooks/block-credential-access.sh), [block-git-write](templates/claude-code/hooks/block-git-write.sh), [block-gradle](templates/claude-code/hooks/block-gradle.sh) (denies `gradlew` and `gradle`, `cb` is used instead), [check-temp-script](templates/claude-code/hooks/check-temp-script.sh) (checks scripts in the temp work folder), [check-project-boundary](templates/claude-code/hooks/check-project-boundary.sh) (see [Project boundary](#project-boundary)), [check-override-recorded](templates/claude-code/hooks/check-override-recorded.sh), [project-type-context](templates/claude-code/hooks/project-type-context.sh), [organization-hooks](templates/claude-code/hooks/organization-hooks.sh) and the data-privacy hooks ([pre](templates/claude-code/hooks/data-privacy-pre-tool-use.sh), [post](templates/claude-code/hooks/data-privacy-post-tool-use.sh)) |
 | `skills/` | Installs the guideline skills of [skills/](skills/) — loaded only when a task needs them |
-| `agents/` | Installs the subagents of [user-setup/agents/](user-setup/agents/): the read-only [reviewer](user-setup/agents/reviewer.md) |
+| `agents/` | Installs the subagents of [user-setup/agents/](user-setup/agents/): the read-only [reviewer](user-setup/agents/reviewer.md), and the [fixer](user-setup/agents/fixer.md) without a shell, used by the fix skill |
 | `toolarium-agentic-engineering.managed`, `.skills`, `.agents` | The rules, skills and agents added by the setup, so an update can remove what is no longer provided |
 | `toolarium-agentic-engineering.properties` | Installed version, folder and date |
 
@@ -162,6 +162,49 @@ you start Claude if you want them: `CB_VULNERABILITY_SCANNER_ENABLED=true` (scan
 
 The review reads the integration tests in `src/integration` but never runs them, also not with
 `CB_INTEGRATION_ENABLED=true`, unless you ask for it when you start the review.
+
+`/toolarium-fix [report] [findings]` (draft) fixes findings of such a report. Findings are given by their number in the
+report or by severity; without a report, the newest one is used:
+
+| Example | Fixes |
+|---|---|
+| `/toolarium-fix 1,3,5-8` | these findings of the newest report |
+| `/toolarium-fix 20261224-1 critical,high` | all critical and high findings of this report |
+| `/toolarium-fix` | shows the findings and asks which ones |
+
+Claude shows a short plan and asks for approval once. Then subagents write a test for each finding where possible and fix
+the code in parallel; the `fixer` subagent can only read and edit files. Bugs such as a `NullPointerException`, and everything the
+guidelines already decide, are fixed without asking. Claude asks again only if something that works correctly today would change, e.g. a
+renamed property or another REST path. Commit your own changes to the affected files first: Claude waits for that, so that they can't get
+mixed up with the fixes. At the end, the full build must pass with all tests and without Javadoc, checkstyle or compiler warnings (also those that existed before), and the
+`reviewer` subagent checks every fix. The progress is shown in the chat and kept in `docs/review/<report>-fix.md`, so an
+interrupted run can continue. You review and commit the result. To avoid a prompt for each file edit, switch to the
+`acceptEdits` mode before you approve; it also allows commands such as `rm` and `mv` inside the project without a prompt
+(last verified 2026-12-29).
+
+### Project boundary
+
+The hook `check-project-boundary` enforces two rules of [user-setup/rules.md](user-setup/rules.md): ask before accessing
+anything outside the current project, and run each shell command on its own.
+
+| Situation | Result |
+|---|---|
+| Path in the current project (the Git repository the session was started in), `~/.claude/skills`, temp work folder | Not asked by this hook |
+| Claude's own files, only with the file tools: the memory of the current project, and reading the saved tool results of the current session | Not asked by this hook |
+| First read in another project (Git repository) | Asked once; a yes allows reading there for the rest of the session |
+| First change or shell command in another project | Asked once more; a yes allows changes, shell commands and reading there for the rest of the session |
+| Path in no Git repository, e.g. `~/.gradle` | Asked every time |
+| Chained shell commands, redirects to files (also with `tee`, `Tee-Object` and `Out-File`), and reading files with `cat`, `grep`, `ls`, `cut`, `sort`, `wc` and similar (filtering output after a pipe is fine) | Denied |
+
+If you start Claude in a folder with many projects, there is no current project: you are asked for each project. The
+approvals are kept per session in `~/.claude/toolarium-project-access/`; the hook denies Claude access to this folder. Old files there can be
+deleted. All other rules (credentials, Git, releases) also apply in approved projects.
+
+This is a safety net, not a complete lock: paths that a script or program uses internally, symbolic links and MCP tools
+are not checked. With Claude Code before 2.1.295, a crash or timeout of the hook lets the call through.
+
+The hook only knows the default folder of Claude's memory. If you moved it with the Claude Code setting
+`autoMemoryDirectory`, the new folder is treated like any other path: outside a Git repository, you are asked every time.
 
 ### Data privacy
 
@@ -236,9 +279,9 @@ The setup applies to all projects. A project can opt out of parts of it:
 
 | Part | Opt-out |
 |---|---|
-| Hooks (credential check, override check, project types and organization context, organization hooks, data privacy) | A file `.toolarium-agentic-engineering` in the project root with the line `hooks=off`, **and** a row for it in the Overrides table of the project's `AGENTS.md` or `CLAUDE.md` — without the row the hooks stay active. Only a human can create or change the file: the agent is denied editing it, also through the shell. |
+| Hooks (credential check, `gradlew`/`gradle` check, override check, project types and organization context, organization hooks, data privacy) | A file `.toolarium-agentic-engineering` in the project root with the line `hooks=off`, **and** a row for it in the Overrides table of the project's `AGENTS.md` or `CLAUDE.md` — without the row the hooks stay active. Only a human can create or change the file: the agent is denied editing it, also through the shell. |
 | Rules text (imported via `~/.claude/CLAUDE.md`) | Not yet verified: Claude Code's `claudeMdExcludes` setting in the project's `.claude/settings.local.json`, listing the absolute path of your user `CLAUDE.md` (e.g. `"claudeMdExcludes": ["C:/Users/<you>/.claude/CLAUDE.md"]`). This also hides your own notes in that file. Check the result with `/memory`. |
-| Deny rules, locked modes and the git commit/push/stash check (hook `block-git-write`) | Not per project, by design: a deny in user settings can't be lifted by a project, and `hooks=off` does not apply to this hook. The only way is starting Claude Code with `--setting-sources project,local`, which skips **all** user settings for that session. |
+| Deny rules, locked modes, the git commit/push/stash check (hook `block-git-write`) and the project boundary (hook `check-project-boundary`) | Not per project, by design: a deny in user settings can't be lifted by a project, and `hooks=off` does not apply to these hooks. The only way is starting Claude Code with `--setting-sources project,local`, which skips **all** user settings for that session. |
 
 Example `.toolarium-agentic-engineering`:
 
@@ -267,7 +310,7 @@ and the matching Overrides row:
 | [templates/generic](templates/generic/) | Vendor-neutral templates (AGENTS.md convention) |
 | [bin](bin/) | Setup scripts (`agentic-setup.sh`, `.bat`, `.ps1`) |
 | [user-setup](user-setup/) | Generic rules and permission rules installed into `~/.claude` |
-| [skills](skills/) | Generic guideline skills (build, Java, testing, documentation, Dockerfile, Quarkus, Liquibase) and the deep review |
+| [skills](skills/) | Generic guideline skills (build, Java, testing, documentation, Dockerfile, Quarkus, Liquibase), the deep review and the fix skill |
 | [project-types](project-types/) | Relevant skills per [common-gradle-build](https://github.com/toolarium/common-gradle-build) project type |
 | [test](test/) | Test scripts for the setup and the hooks |
 | [evals](evals/) | Evals that validate practices |

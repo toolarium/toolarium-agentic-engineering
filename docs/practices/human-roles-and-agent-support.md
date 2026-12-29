@@ -89,7 +89,8 @@ review across parts, because there is only one owner.
   session's model unless the setup is run with `--reviewer-model <model>`; whether a cheaper model reviews as well
   is not measured yet (part of the planned experiment).
 - Part boundary = repository: Claude Code asks before writing outside the folder it was started in; open another
-  repository of a planned feature once with `/add-dir` (or `--add-dir`).
+  repository of a planned feature once with `/add-dir` (or `--add-dir`). The hook `check-project-boundary` still asks
+  once per session for reading and once for changes there.
 - Definition of Done: the agent part is in the generic user rules; `agentic/definition-of-done.md` of the general
   and the organization config is added at session start by the `project-type-context` hook.
 - Production: deny/ask rules for deploy commands in the organization's `agentic/permissions.txt`.

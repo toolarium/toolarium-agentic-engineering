@@ -16,6 +16,7 @@
 # denies them if they contain
 # - a git commit, push or stash (checked with block-git-write.sh)
 # - access to credentials (checked with block-credential-access.sh)
+# - a call of gradlew or gradle (checked with block-gradle.sh)
 # - a command of a managed deny rule
 # It never approves a script: without an objection there is no output, and the
 # normal permission prompt decides. A text check can't prove a script harmless.
@@ -131,6 +132,8 @@ checkScript() {
 		&& deny "The script references credentials or the opt-out file. This is denied, also through scripts: ask the user."
 	containsDeniedCommand "$1" \
 		&& deny "The script contains a command that a deny rule forbids. This is denied, also through scripts: ask the user."
+	[ -n "$(checkWith block-gradle.sh "$1")" ] \
+		&& deny "The script runs gradlew or gradle. This is denied, also through scripts: use cb instead."
 	return 0
 }
 

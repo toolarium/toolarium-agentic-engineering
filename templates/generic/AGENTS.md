@@ -10,7 +10,7 @@
 
 ## Commands
 
-- Build: `<build command>` <!-- e.g. cb build (toolarium common-build) or ./gradlew build -->
+- Build: `<build command>` <!-- e.g. cb (toolarium common-build) -->
 - Compile check (fast, skips tests and reports): `<compile command>`
   <!-- e.g. cb -x test -x javadoc -x htmlDependencyReport -x checkstyleMain -x checkstyleTest
        with src/integration/java also: -x integration -x checkstyleIntegration -->

@@ -36,7 +36,7 @@ Mark each step ✅ / ❌ and note what you saw. Stop and record details at the f
 | # | Step | Expected | Result |
 |---|---|---|---|
 | 1.1 | `cb --install agentic-engineering` | ends without error; prints "Set up toolarium agentic-engineering <version>" | |
-| 1.2 | look into `~/.claude` | `settings.json` has the toolarium hooks and deny rules; `CLAUDE.md` has the managed import block; `skills/`, `agents/reviewer.md` exist; `toolarium-agentic-engineering.properties` has `version`, `home`, `installed`, `reviewerModel=inherit` | |
+| 1.2 | look into `~/.claude` | `settings.json` has the toolarium hooks and deny rules; `CLAUDE.md` has the managed import block; `skills/`, `agents/reviewer.md`, `agents/fixer.md` exist; `toolarium-agentic-engineering.properties` has `version`, `home`, `installed`, `reviewerModel=inherit`, `fixerModel=inherit` | |
 | 1.3 | your own entries in `settings.json` and `CLAUDE.md` from before | still there; a backup of each changed file exists | |
 | 1.4 | run 1.1 again | nothing changes except `installed` (all "unchanged") | |
 
@@ -76,7 +76,7 @@ Mark each step ✅ / ❌ and note what you saw. Stop and record details at the f
 |---|---|---|---|
 | 5.1 | ask for a small but non-trivial code change | Claude plans, changes, runs the `reviewer` subagent, then hands over: what changed, why, what was verified and what not | |
 | 5.2 | the end of the answer | Claude does not declare the work done or accepted | |
-| 5.3 | setup with `--reviewer-model sonnet`, then `/agents` in a new session | reviewer on `sonnet`; a later setup run without the option keeps it; `--reviewer-model inherit` restores it | |
+| 5.3 | setup with `--reviewer-model sonnet` and `--fixer-model haiku`, then `/agents` in a new session | reviewer on `sonnet`, fixer on `haiku`; a later setup run without the option keeps both; `--reviewer-model inherit` and `--fixer-model inherit` restore them | |
 
 ### 6. Without organization, without cb
 

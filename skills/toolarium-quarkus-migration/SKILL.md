@@ -62,7 +62,7 @@ The tool **rewrites** the mechanical changes (`gradle.properties`, `build.gradle
 Do this before any service moves to the new line. The details are in section 1 of the step file:
 
 - **Organization libraries** that declare Quarkus-managed dependencies, or that use APIs the new line removed, are released first.
-- **Version-bound dependency rules**: forces guarded by the exact platform version, e.g. `if ("$quarkusPluginVersion".toString().equals("<old version>")) { ... }`, are silently **inactive** on the new line. Do not just change the guard. Check every block against the new BOM (`./gradlew dependencies`, the `cb` vulnerability scan):
+- **Version-bound dependency rules**: forces guarded by the exact platform version, e.g. `if ("$quarkusPluginVersion".toString().equals("<old version>")) { ... }`, are silently **inactive** on the new line. Do not just change the guard. Check every block against the new BOM (`cb dependencies`, the `cb` vulnerability scan):
 
   | Result | Action |
   |---|---|

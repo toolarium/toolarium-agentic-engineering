@@ -4,7 +4,7 @@
 #
 # agentic-hooks-test
 #
-# Tests for the hooks: block-credential-access, block-git-write, project-type-context,
+# Tests for the hooks: block-credential-access, block-git-write, block-gradle, project-type-context,
 # organization-hooks, data-privacy, check-override-recorded,
 # lint-edited-file, stop-require-tests (templates/claude-code/hooks) and
 # check-doc-header (.claude/hooks).
@@ -78,7 +78,7 @@ EOF
 	done <<'EOF'
 cat .env.example
 git status
-cb test -q
+cb test
 cat gradle.properties
 npm run environment
 echo "settings.json is fine"
@@ -183,9 +183,111 @@ cat .git/config
 ls docs/git-commit-guide.md
 mkdir -p commit/push/stash
 docker push registry/image
-cb test -q
+cb test
 EOF
 	assert "allow: no command in the input" "[ -z \"\$(echo '{}' | bash '$hook')\" ]"
+}
+
+test_gradle_hook() {
+	hook="$hookDir/block-gradle.sh"
+	echo "TEST: block-gradle denies gradlew and gradle"
+	while IFS= read -r cmd; do
+		out=$(commandInput "$cmd" | bash "$hook")
+		assert "deny: $cmd" "printf '%s' \"\$out\" | grep -q '\"permissionDecision\": \"deny\"'"
+	done <<'EOF'
+./gradlew build
+gradlew.bat test
+gradle clean build
+.\gradlew test
+& .\gradlew.bat build
+& "C:\my projects\app\gradlew.bat" build
+/c/projects/app/gradlew build
+other/gradlew -p other build
+JAVA_HOME=/x ./gradlew build
+env A=1 ./gradlew build
+bash ./gradlew build
+sh gradlew build
+bash -c "./gradlew build"
+bash -lc 'cd app && ./gradlew build'
+cmd //c gradlew.bat build
+cd app && ./gradlew build
+echo $(./gradlew -v)
+timeout 60 ./gradlew test
+GRADLE.EXE build
+java -cp gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain build
+./gradlew
+JAVA_HOME="C:\Program Files\Java\jdk-21" ./gradlew build
+GRADLE_OPTS="-Xmx2g -Dx=1" ./gradlew build
+bash -x ./gradlew build
+Start-Process -FilePath .\gradlew.bat build
+$out = .\gradlew build
+xargs -I {} ./gradlew {}
+"$(dirname "$0")/gradlew" build
+echo "$(./gradlew -v)"
+if true; then ./gradlew build; fi
+bash -o pipefail -c "./gradlew build"
+powershell -ExecutionPolicy Bypass -Command "./gradlew build"
+powershell -exec bypass -Command "./gradlew build"
+powershell -exec bypass -File gradlew.bat build
+JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew build
+JAVA_HOME=$(dirname x)/jdk ./gradlew build
+stdbuf -oL ./gradlew build
+npx gradle build
+npx --yes gradle@8 build
+npx -p gradle gradle build
+npx -c "gradle build"
+find . -name gradlew -exec {} build \;
+find . -name "gradlew*" -exec bash {} build \;
+find . -name gradlew -exec sh -c "{} build" \;
+npx --call="gradle build"
+find . -name build.gradle -execdir sh -c "gradle build" \;
+find . -name build.gradle -execdir bash ./gradlew build \;
+EOF
+	assert "deny: PowerShell tool" "printf '%s' '{\"tool_name\":\"PowerShell\",\"tool_input\":{\"command\":\"if (\$x) { .\\\\gradlew.bat build }\"}}' | bash '$hook' | grep -q deny"
+	assert "deny: Monitor tool" "printf '%s' '{\"tool_name\":\"Monitor\",\"tool_input\":{\"command\":\"until ./gradlew test; do sleep 1; done\"}}' | bash '$hook' | grep -q deny"
+	assert "deny: after a here document with an apostrophe" "printf '%s' '{\"tool_input\":{\"command\":\"tee a <<X\\ndon\\u0027t\\nX\\n./gradlew build\"}}' | bash '$hook' | grep -q deny"
+	assert "deny: here document for a shell" "printf '%s' '{\"tool_input\":{\"command\":\"bash <<X\\n./gradlew build\\nX\"}}' | bash '$hook' | grep -q deny"
+	assert "allow: text of a here document" "[ -z \"\$(printf '%s' '{\"tool_input\":{\"command\":\"tee a <<X\\ngradle build\\nX\"}}' | bash '$hook')\" ]"
+	assert "allow: pattern of case" "[ -z \"\$(printf '%s' '{\"tool_input\":{\"command\":\"case x in\\ngradle) echo 1;;\\nesac\"}}' | bash '$hook')\" ]"
+	assert "deny: on a later line" "printf '%s' '{\"tool_input\":{\"command\":\"cd app\\n./gradlew build\"}}' | bash '$hook' | grep -q deny"
+	commandInput './gradlew build' | bash "$hook" > "$TMPDIR/gradle.json"
+	assert "output is valid JSON and names cb" "isValidJson '$TMPDIR/gradle.json' && grep -q 'cb -x test -x javadoc' '$TMPDIR/gradle.json'"
+
+	echo "TEST: block-gradle allows other commands"
+	while IFS= read -r cmd; do
+		out=$(commandInput "$cmd" | bash "$hook")
+		assert "allow: $cmd" "[ -z \"\$out\" ]"
+	done <<'EOF'
+cb
+cb test --tests "GradleTest"
+cb -x test -x javadoc
+git add gradlew gradlew.bat
+git diff -- gradle.properties build.gradle
+git log --oneline -- gradle/wrapper
+chmod +x gradlew
+command -v gradle
+gh pr create --title "gradle files updated"
+gh pr create --title "Update wrapper (gradle 9)"
+gh pr create --body 'Run `gradlew` no more; gradle is replaced'
+git ls-files | grep -c gradle
+git ls-files | xargs -r grep gradle
+cb test # gradle runs below
+files=(gradlew gradlew.bat)
+npx eslint gradle
+find . -name gradlew
+find . -name gradlew -exec chmod +x {} \;
+find . -name gradlew -exec sudo chmod +x {} \;
+find . -name gradlew -exec bash check.sh {} \;
+find . -name gradlew -exec sh -c "chmod +x {}" \;
+find . -name build.gradle -exec bash check.sh {} \;
+git -C common-gradle-build status
+EOF
+	p="$TMPDIR/gradle-optout"
+	mkdir -p "$p"
+	printf 'hooks=off\n' > "$p/.toolarium-agentic-engineering"
+	assert "hooks=off without Overrides entry: still denies" "commandInput './gradlew build' | (cd '$p' && CLAUDE_PROJECT_DIR='$p' bash '$hook') | grep -q deny"
+	printf '| 2026-12-29 | toolarium-agentic-engineering hooks | off | not built with cb | someone |\n' > "$p/AGENTS.md"
+	assert "hooks=off with Overrides entry: hook skipped" "[ -z \"\$(commandInput './gradlew build' | (cd '$p' && CLAUDE_PROJECT_DIR='$p' bash '$hook'))\" ]"
 }
 
 test_temp_script_hook() {
@@ -224,6 +326,7 @@ cat\t.netrc
 cb release
 CB_OFFLINE=true cb -q releasePrepare
 ./gradlew clean release
+echo start\n./gradlew build
 cb publishRelease
 EOF
 
@@ -258,7 +361,27 @@ EOF
 		windowsPath=$(cygpath -w "$work/bad.sh")
 		assert "deny: quoted Windows path" "runHook \"bash \\\"\$windowsPath\\\"\" | grep -q '\"deny\"'"
 	fi
-	assert "no decision: other commands" "[ -z \"\$(runHook 'cb test -q')\" ]"
+	assert "no decision: other commands" "[ -z \"\$(runHook 'cb test')\" ]"
+}
+
+test_decompiler_script() {
+	echo "TEST: decompile.sh runs only jars with the right checksum"
+	d="$TMPDIR/decompiler"
+	folder="$d/work/java-decompiler-0.9.0"
+	mkdir -p "$d/bin" "$folder"
+	jarSum=$(printf 'jar' | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-64)
+	sed "s|^workFolder=.*|workFolder=\"$d/work\"|; s/[0-9a-f]\{64\}/$jarSum/" "$SRC_ROOT/skills/toolarium-java-decompiler/decompile.sh" > "$d/decompile.sh"
+	# no network and no Java: curl writes FAKE_JAR, java records its parameters
+	printf '#!/usr/bin/env bash\nwhile [ $# -gt 0 ]; do [ "$1" = "-o" ] && printf "%%s" "$FAKE_JAR" > "$2"; shift; done\n' > "$d/bin/curl"
+	printf '#!/usr/bin/env bash\n[ "$1" = "-version" ] && echo "openjdk version \\"21.0.1\\"" >&2 && exit 0\nprintf "%%s\\n" "$@" > "%s"\n' "$d/java.args" > "$d/bin/java"
+	chmod +x "$d/bin/curl" "$d/bin/java"
+	echo changed > "$folder/asm-9.7.1.jar"
+	echo planted > "$folder/planted.jar"
+	assert "right checksums: decompiler started" "FAKE_JAR=jar PATH='$d/bin':\"\$PATH\" bash '$d/decompile.sh' --help && grep -qx -- '--help' '$d/java.args'"
+	assert "changed jar replaced" "[ \"\$(cat '$folder/asm-9.7.1.jar')\" = jar ]"
+	assert "planted jar not in the class path" "grep -q 'asm-9.7.1.jar' '$d/java.args' && ! grep -q 'planted\|\*' '$d/java.args'"
+	rm -f "$folder/asm-9.7.1.jar" "$d/java.args"
+	assert "wrong checksum: stops, nothing kept or started" "! FAKE_JAR=bad PATH='$d/bin':\"\$PATH\" bash '$d/decompile.sh' --help 2> '$d/error' && grep -q 'Wrong checksum' '$d/error' && ! ls '$folder' | grep -q 'asm-9.7.1.jar' && ! [ -f '$d/java.args' ]"
 }
 
 test_opt_out() {
@@ -693,8 +816,8 @@ test_stop_hook() {
 	hook="$hookDir/stop-require-tests.sh"
 	assert "clean tree passes" "[ -z \"\$(cd '$r' && rm -f x && git add -A >/dev/null 2>&1; git -C '$r' -c user.email=t@t -c user.name=t commit -qm i >/dev/null 2>&1; echo '{}' | (cd '$r' && TEST_COMMAND=false bash '$hook'))\" ]"
 	echo change > "$r/x"
-	assert "cb preferred when on PATH" "echo '{}' | (cd '$r' && PATH='$r/bin':\"\$PATH\" bash '$hook') | grep -q 'cb test -q'"
-	assert "gradlew fallback without cb" "echo '{}' | (cd '$r' && PATH=/usr/bin:/bin bash '$hook') | grep -q 'gradlew test -q'"
+	assert "cb preferred when on PATH" "echo '{}' | (cd '$r' && PATH='$r/bin':\"\$PATH\" bash '$hook') | grep -q 'cb test'"
+	assert "without cb: warning, gradlew not used" "echo '{}' | (cd '$r' && PATH=/usr/bin:/bin bash '$hook') > '$TMPDIR/stop-nocb.json'; grep -q 'systemMessage.*not run' '$TMPDIR/stop-nocb.json' && ! grep -q 'gradlew' '$TMPDIR/stop-nocb.json' && isValidJson '$TMPDIR/stop-nocb.json'"
 	assert "passing tests pass" "[ -z \"\$(echo '{}' | (cd '$r' && TEST_COMMAND=true bash '$hook'))\" ]"
 	echo '{}' | (cd "$r" && TEST_COMMAND='echo "FAIL \"a\" C:\path"; exit 3' bash "$hook") > "$TMPDIR/stop.json"
 	assert "failure output is valid JSON" "isValidJson '$TMPDIR/stop.json'"
@@ -713,7 +836,9 @@ printf '#!/usr/bin/env bash\nCB_CUSTOM_RUNTIME_CONFIG_PATH="$FAKE_ORGANIZATION_C
 chmod +x "$fakeCbBin/cb"
 test_credential_hook
 test_git_write_hook
+test_gradle_hook
 test_temp_script_hook
+test_decompiler_script
 test_opt_out
 test_project_type_context
 test_project_type_context_budget

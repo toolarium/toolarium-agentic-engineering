@@ -160,6 +160,8 @@ without a verdict as not independently verified; if verification failed complete
    repository.
 6. Compare `git status --short` with the state from step 1. If anything besides the report changed, tell the user what,
    and don't revert it: the user may have been working in the meantime.
+7. If there are findings and the report file was written, name the command that fixes them, with the report and example
+   numbers: `/toolarium-fix 20261224-1 1,3`. Don't start fixing yourself.
 
 ### 7. Offer the tests
 
@@ -177,8 +179,8 @@ need Docker or a database. Then stop. Without a clear yes, write nothing. After 
 3. Every test must end by itself: a time limit for deadlocks and endless waits, a small fixed size for memory and load.
    Don't write a test that could delete or overwrite files outside a temporary test folder, exhaust the memory of the
    computer, or reach a real external system; say so and leave it at the description.
-4. Run only the new tests, by the [test rules](#test-rules), with a single command: `cb test --tests "<class>"`, without cb
-   `./gradlew test --tests "<class>"` or the command of the project's build tool; for integration tests the task or option
+4. Run only the new tests, by the [test rules](#test-rules), with a single command: `cb test --tests "<class>"`, in a
+   project that isn't built with cb the command of its build tool (never `gradlew` or `gradle`); for integration tests the task or option
    the project defines for them. The user may have to approve it. If there is no such command, report "not run". Run new
    integration tests, also those of a project's own solution, only if the user also asked to run them (in
    `src/integration`: `cb integration --tests "<class>"`); say this in the question at the end of the chat answer.
@@ -198,6 +200,8 @@ need Docker or a database. Then stop. Without a clear yes, write nothing. After 
   what the code does, for normal and for edge input.
 - For every finding with a wrong result, name the **trigger**: a concrete input or call and the result.
 - Check version-dependent points against the versions in the map.
+- Never report that the `apply from` of the common-gradle-build in `build.gradle` is not pinned to a version (`master`, remote
+  script, no checksum), in no dimension: this is by design, the installation defines the version.
 - Report deviations from the guideline skills; don't repeat their rules.
 - Check every finding against the code before returning it: the `file:line` exists and shows the problem, and
   nothing elsewhere already handles it. Drop what you can't show. Mark a finding `suspected` if it depends on
@@ -230,8 +234,8 @@ need Docker or a database. Then stop. Without a clear yes, write nothing. After 
   themselves (Dev Services, Testcontainers) are fine.
 - **Never release**: no `release` task or any other release task, in no form.
 - **Never run integration tests**, also not indirectly: the user may have set `CB_INTEGRATION_ENABLED=true`. If the folder
-  `src/integration/java` exists, append ` -x integration` to every build command below (`cb`, `cb dockerBuild`,
-  `./gradlew build`), also to the forms called exact; if checkstyle is left out too, append
+  `src/integration/java` exists, append ` -x integration` to every build command below (`cb`, `cb dockerBuild`),
+  also to the forms called exact; if checkstyle is left out too, append
   ` -x integration -x checkstyleIntegration`. Without the folder, or if the build does not know the task, append nothing.
   The build still compiles them and runs checkstyle on them. Only if the brief says that the user asked to run them, and
   the folder exists: build as above, then run `cb integration` once.
@@ -251,8 +255,8 @@ need Docker or a database. Then stop. Without a clear yes, write nothing. After 
   (`gradle.properties`, sources, `quarkus-migration.md`) and then stops for a restart. In this case don't start it again and
   revert nothing: return the changed files and say that the user should review them first; tests, image and scan are
   then not checked, unless there are existing [build results](#build-results); state their date.
-- Without cb: `./gradlew build`, and `./gradlew test -q` if it stops before the tests; other build tools: the project's test
-  command. Image and vulnerability scan are not checked then.
+- Without cb: never use `gradlew` or `gradle`; in a Gradle project report the build and tests as not checked and say that cb
+  is missing. Other build tools: the project's test command. Image and vulnerability scan are not checked then.
 - Record failing, skipped and disabled tests. If no coverage was measured, map each main class to its tests by name and by
   what the tests call, and say so.
 - **Container image**, if the project has the task `dockerBuild` (project types `container`, `quarkus`, `java-application`, `nodejs`,

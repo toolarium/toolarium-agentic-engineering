@@ -74,6 +74,9 @@ jobs:
       - name: agentic-hooks-test
         run: test/bin/agentic-hooks-test
 
+      - name: agentic-boundary-hook-test
+        run: test/bin/agentic-boundary-hook-test
+
       - name: agentic-evals-test
         run: test/bin/agentic-evals-test
 
@@ -97,6 +100,10 @@ jobs:
       - name: agentic-hooks-test
         shell: bash
         run: bash test/bin/agentic-hooks-test
+
+      - name: agentic-boundary-hook-test
+        shell: bash
+        run: bash test/bin/agentic-boundary-hook-test
 
       - name: agentic-evals-test
         shell: bash
@@ -209,7 +216,7 @@ jobs:
           echo "Verifying installation files are INCLUDED in .tgz:"
           for pattern in 'bin/agentic-setup.sh' 'bin/agentic-setup.bat' 'bin/agentic-setup.ps1' 'bin/include/settings-merge.awk' 'bin/include/json.awk' \
                          'bin/agentic-parent-update.sh' 'bin/agentic-parent-update.bat' \
-                         'user-setup/rules.md' 'user-setup/permissions.txt' 'user-setup/agents/reviewer.md' 'templates/claude-code/hooks/project-type-context.sh' 'templates/claude-code/hooks/block-git-write.sh' 'templates/claude-code/hooks/check-temp-script.sh' \
+                         'user-setup/rules.md' 'user-setup/permissions.txt' 'user-setup/agents/reviewer.md' 'user-setup/agents/fixer.md' 'templates/claude-code/hooks/project-type-context.sh' 'templates/claude-code/hooks/block-git-write.sh' 'templates/claude-code/hooks/block-gradle.sh' 'templates/claude-code/hooks/check-temp-script.sh' 'templates/claude-code/hooks/check-project-boundary.sh' \
                          'templates/claude-code/hooks/organization-hooks.sh' 'templates/claude-code/hooks/include/organization-common.sh' \
                          'templates/claude-code/hooks/include/organization-hooks.awk' \
                          'skills/toolarium-common-build/SKILL.md' 'project-types/quarkus.txt'; do
