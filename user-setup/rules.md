@@ -58,10 +58,11 @@ Before you report a task as finished:
   `cb test` (no `-q`: cb is quiet by default). Use `cb` instead of `gradlew` or `gradle`, always: they lack the
   setup cb provides. Plain `cb` does everything; to do less, exclude steps with `-x` (compile check: see below). If `cb` is
   not available, ask the user to set it up.
-- Only if `CB_REMOTE_ENABLED` is `true` and `CB_REMOTE_HOST` is set (check once per session with
-  `printenv CB_REMOTE_ENABLED CB_REMOTE_HOST`), build and test with `cb-remote --worktree <same parameters>` instead of
-  `cb`: the build then runs on the user's remote computer (`toolarium-common-build`). Never set these variables or choose
-  a computer yourself.
+- Only if `CB_REMOTE_HOST` is set (check once per session with `printenv CB_REMOTE_HOST`), build and test with
+  `cb-remote <same parameters>` instead of `cb`: the build then runs on the user's remote computer
+  (`toolarium-common-build`), or locally if the user switched it off with `CB_REMOTE_ENABLED=false`. Never use
+  `-s` or `--staged` unless the user asks for it: your changes would be missing. Never set these variables or choose a
+  computer yourself.
 - The `apply from` of the common-gradle-build in `build.gradle` is not pinned to a version, by design: the installation
   defines the version. Never pin it and never report it in a review.
 - Never release: no `release` task or any other release task of `cb` or Gradle, also not through scripts or other

@@ -43,11 +43,13 @@ Results: unit tests in `build/reports/junit/`, integration tests in `build/repor
 
 ## Remote build
 
-Only if `CB_REMOTE_ENABLED` is `true` and `CB_REMOTE_HOST` is set (check once per session with
-`printenv CB_REMOTE_ENABLED CB_REMOTE_HOST`), use `cb-remote --worktree` instead of `cb`, with the same parameters, e.g. `cb-remote --worktree test --tests "UnitTest"`. It runs `cb` on the user's remote Linux
-computer; output, exit code and the `build` folders are as after a local build.
+Only if `CB_REMOTE_HOST` is set (check once per session with `printenv CB_REMOTE_HOST`), use `cb-remote`
+instead of `cb`, with the same parameters, e.g. `cb-remote test --tests "UnitTest"`. It runs `cb` on the
+user's remote Linux computer; output, exit code and the `build` folders are as after a local build. If the user switched
+it off with `CB_REMOTE_ENABLED=false`, `cb-remote` runs `cb` locally.
 
-- **`--worktree` is needed**: without it only staged files are built, so your changes would be missing.
+- **All local files are built**, also not staged ones. Never use `-s` or `--staged` unless the user asks for it: your
+  changes would be missing.
 - Never set `CB_REMOTE_ENABLED` or `CB_REMOTE_HOST`, pass `--host` or change anything on the remote computer yourself: the user decides where the code goes.
 - Use the local `cb` for `cb dockerBuild` (the image would stay on the remote computer).
 - `CB_INTEGRATION_ENABLED`, `CB_VULNERABILITY_SCANNER_ENABLED`, `CB_VULNERABILITY_SCANNER_ABORT`, `CB_BUILD_ALWAYS_DOCKER_IMAGE`, `ENV_NAME`, `BASE_URL` and `TESTCASE` are passed on if they are set locally, otherwise the values of

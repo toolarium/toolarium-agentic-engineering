@@ -248,7 +248,7 @@ its findings `failed` and undo their incomplete changes.
 
 - With cb: plain `cb`, with the longest timeout (10 minutes). It cleans and compiles everything again, so it shows all
   compiler warnings each time (checked with common-gradle-build 1.8.0 on 2026-12-29). `cb test` is no gate: it runs neither Javadoc nor checkstyle.
-- Remote build, only if `CB_REMOTE_ENABLED` is `true` and `CB_REMOTE_HOST` is set: use `cb-remote --worktree` instead of `cb`
+- Remote build, only if `CB_REMOTE_HOST` is set: use `cb-remote` instead of `cb`
   for every build and test here, except `cb dockerBuild`, by the section "Remote build" of `../toolarium-common-build/SKILL.md`.
 - If `src/integration/java` exists, append ` -x integration`, unless the user asked to run the integration tests or the
   build does not know the task. Report them as "not run".

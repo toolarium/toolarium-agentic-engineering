@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.11] - 2026-12-30
+### Changed
+- Claude builds and tests with `cb-remote` as soon as `CB_REMOTE_HOST` is set; `CB_REMOTE_ENABLED=true` is no longer
+  needed. Set `CB_REMOTE_ENABLED=false` to build locally.
+- Claude calls `cb-remote` without `--worktree`, because it builds all local files by default.
+
 ## [0.6.10] - 2026-12-30
 ### Added
 - New skill `toolarium-fix` (draft): fixes findings of a deep review report, selected by number or severity, e.g.
