@@ -45,7 +45,7 @@ cb migrate-quarkus-lts             # migrates to the LTS and stops for the revie
 cb migrate-quarkus-lts -Preport    # dry run: only writes quarkus-migration.md, changes nothing
 ```
 
-On the LTS line already but on an older version, it only raises `quarkusPluginVersion`. To reach a line that is not the LTS, or to do a dry run over a whole folder of services, start the launcher directly. `<cgb>` is the common-gradle-build folder; `--apply` writes the changes:
+On the LTS line already but on an older version, it only raises `quarkusPluginVersion`. To reach a line that is not the LTS, or to do a dry run over a whole folder of services, start the launcher directly (which `java`: see `toolarium-common-build`, "Java and other tools"). `<cgb>` is the common-gradle-build folder; `--apply` writes the changes:
 
 ```bash
 java -Dstdout.encoding=UTF-8 -Dquarkus.migration.home=<cgb>/gradle/build-element/quarkus/migration <cgb>/gradle/build-element/quarkus/migration/QuarkusMigrationLauncher.java <line> --report quarkus-migration.md <service or folder>

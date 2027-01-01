@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.12] - 2027-01-01
+### Changed
+- If `java`, `node`, `trivy` or another tool installed by cb is missing on the path or has another version than in cb,
+  Claude sets the cb environment itself (`source cb --setenv`) before it calls the tool, instead of asking the user to do
+  it and to restart. Project overrides for this are no longer needed.
+
 ## [0.6.11] - 2026-12-30
 ### Changed
 - Claude builds and tests with `cb-remote` as soon as `CB_REMOTE_HOST` is set; `CB_REMOTE_ENABLED=true` is no longer

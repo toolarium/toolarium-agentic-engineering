@@ -1,6 +1,6 @@
 ---
 name: toolarium-common-build
-description: Build, compile and test a project with the toolarium common-build (cb) — full build, compile check only, all unit tests, a single test class or method, integration tests. Use whenever a project has to be built, compiled or tested.
+description: Build, compile and test a project with the toolarium common-build (cb) — full build, compile check only, all unit tests, a single test class or method, integration tests — and run java, node, trivy or other tools installed by cb. Use whenever a project has to be built, compiled or tested, or such a tool is called directly.
 ---
 
 # Common Build
@@ -9,9 +9,8 @@ Projects use the [toolarium common-build](https://github.com/toolarium/common-bu
 Gradle, Maven and Ant. Always use `cb`, never `gradlew` or `gradle` directly: they lack the setup `cb` provides.
 If `cb` is not available, ask the user to set it up.
 
-`cb` sets up its own environment: no `cb --setenv` before it. Only a direct call of `java`, `node`, `trivy` or another tool
-installed by cb needs the environment; if the tool is missing, ask the user to run `source cb --setenv` (Windows command
-prompt: `cb --setenv`) and restart the agent from that shell.
+`cb` sets up its own environment: no `cb --setenv` before it. Only a direct call of another tool can need it, see
+[Java and other tools](#java-and-other-tools).
 
 Plain `cb` does everything; to do less, exclude steps with `-x`:
 
@@ -40,6 +39,38 @@ Set the variables in the environment before the agent starts.
 
 Results: unit tests in `build/reports/junit/`, integration tests in `build/reports/junit-integration/`, coverage in
 `build/reports/testcoverage/` (written after every test run), checkstyle in `build/reports/checkstyle/`.
+
+## Java and other tools
+
+A direct call of `java`, `node`, `trivy` or another tool installed by cb needs the cb environment only if the tool is not on
+the path, or has another version than the one of cb. Scripts for this go into the temp work folder
+`/tmp/toolarium-agentic-engineering/<project>/` and are run with `bash <script>`.
+
+1. Check it once per session and tool, before the first call (`trivy` and `node`: `--version`):
+
+   ```bash
+   #!/usr/bin/env bash
+   echo "path: $(java -version 2>&1 | grep -v '^Picked up' | head -n 1)"
+   command -v cb >/dev/null || { echo "cb is missing" >&2; exit 1; }
+   source cb --setenv --silent
+   hash -r
+   echo "cb:   $(java -version 2>&1 | grep -v '^Picked up' | head -n 1)"
+   ```
+
+2. Same version: call the tool directly, e.g. `java -jar build/libs/my-tool.jar`, without `source cb --setenv`.
+3. Missing on the path, or another version: set the environment and call the tool in the same script, every time, because
+   the environment is lost after each command:
+
+   ```bash
+   #!/usr/bin/env bash
+   command -v cb >/dev/null || { echo "cb is missing" >&2; exit 1; }
+   source cb --setenv --silent
+   java -jar build/libs/my-tool.jar "$@"
+   ```
+
+- Do this without asking the user. Ask the user only if `cb` itself is missing, or the tool is still missing afterwards
+  (e.g. to install it with `cb --install java`).
+- Never use it to build or test: that is always `cb`.
 
 ## Remote build
 

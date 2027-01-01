@@ -68,11 +68,11 @@ Before you report a task as finished:
 - Never release: no `release` task or any other release task of `cb` or Gradle, also not through scripts or other
   tools. Only the user releases.
 - Call `cb <task>` directly: `cb` sets up its own environment, so compiling, testing and building need no `cb --setenv`.
-  Only a direct call of `java`, `node`, `trivy` or another tool installed by cb needs it. Never `source` it yourself, only
-  a script of an installed skill may do it, as in `toolarium-java-decompiler` (no
-  `source cb --setenv`, no `. cb --setenv`): it causes a permission prompt each time and the environment is lost after
-  the command. If such a tool is missing, ask the user to run `source cb --setenv` (Windows command prompt:
-  `cb --setenv`) and restart the agent from that shell.
+- Before the first direct call of `java`, `node`, `trivy` or another tool installed by cb in a session, check once if the
+  tool on the path has the same version as the one of cb (script: skill `toolarium-common-build`). If yes, call it
+  directly, without `source cb --setenv`. Only if it is missing or has another version, run `source cb --setenv --silent`
+  first, then the tool, both in the same Bash script in your temp work folder, because the environment is lost after each
+  command. Do this without asking the user; ask only if `cb` itself is missing, or the tool is still missing afterwards.
 - Compile check only: `cb -x test -x javadoc -x htmlDependencyReport -x checkstyleMain -x checkstyleTest`; if the
   folder `src/integration/java` exists, append ` -x integration -x checkstyleIntegration` (not if the build does not know
   these tasks: common-gradle-build before 1.8.0).

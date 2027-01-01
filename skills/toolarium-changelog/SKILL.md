@@ -94,7 +94,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Check
 
-Build the project with `cb`: the build reports every violation. Without a build, validate the file structure with the parser's command line tool. It does not check the project name, the header text and the current version, and it uses the parser defaults: it also reports identifiers such as `SHA-256` that the build allows.
+Build the project with `cb`: the build reports every violation. Without a build, validate the file structure with the parser's command line tool (which `java`: see `toolarium-common-build`, "Java and other tools"). It does not check the project name, the header text and the current version, and it uses the parser defaults: it also reports identifiers such as `SHA-256` that the build allows.
 
 ```bash
 java -jar toolarium-changelog-parser-<version>-runner.jar --validate CHANGELOG.md
