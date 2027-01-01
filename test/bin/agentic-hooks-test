@@ -297,7 +297,7 @@ test_temp_script_hook() {
 	project="$TMPDIR/temp-script-project"
 	mkdir -p "$work" "$configDir" "$project" "$TMPDIR/elsewhere"
 	printf 'deny Bash(acme-deploy *)\ndeny Bash(acme * destroy)\ndeny Bash(npm publish *)\nallow Bash(mkdir *)\n' > "$configDir/toolarium-agentic-engineering.managed"
-	grep -E '^deny Bash\((cb|\./gradlew) ' "$hookDir/../../../user-setup/permissions.txt" >> "$configDir/toolarium-agentic-engineering.managed"
+	grep -E '^deny Bash\((cb|cb-remote|\./gradlew) ' "$hookDir/../../../user-setup/permissions.txt" >> "$configDir/toolarium-agentic-engineering.managed"
 	runHook() { commandInput "$1" | (cd "$project" && CLAUDE_CONFIG_DIR="$configDir" CLAUDE_PROJECT_DIR="$project" bash "$hook"); }
 	# decision of the hook for a script with the given content: deny or prompt
 	decisionFor() {
@@ -328,6 +328,8 @@ CB_OFFLINE=true cb -q releasePrepare
 ./gradlew clean release
 echo start\n./gradlew build
 cb publishRelease
+cb-remote release
+cb-remote clean release
 EOF
 
 	echo "TEST: check-temp-script never approves a script, the permission prompt decides"
@@ -343,6 +345,7 @@ cp .env.example a.txt
 echo acme-deployment
 cb -x javadoc
 cb dockerBuild
+cb-remote test
 EOF
 	printf 'echo x\n' > "$TMPDIR/elsewhere/ok.sh"
 	printf 'acme-deploy x\n' > "$TMPDIR/elsewhere/x.sh"

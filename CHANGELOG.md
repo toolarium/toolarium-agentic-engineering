@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.13] - 2027-01-01
+### Fixed
+- Builds, compile checks and full test runs with `cb-remote` run without a prompt, like those with `cb`. Other tasks and
+  options (e.g. `--host`, `--staged`) are still asked.
+- Claude can no longer run release tasks with `cb-remote`: they are denied instead of asked, like those of `cb`.
+
 ## [0.6.12] - 2027-01-01
 ### Changed
 - If `java`, `node`, `trivy` or another tool installed by cb is missing on the path or has another version than in cb,
